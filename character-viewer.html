@@ -1,0 +1,1196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Character Codex</title>
+<style>
+  :root{
+    --ink:#1c1712;
+    --parchment:#eee3ca;
+    --parchment-dark:#e0d2ad;
+    --panel:#f7f0dd;
+    --rule:#c9b78c;
+    --seal:#8a2e20;
+    --seal-dark:#6b2117;
+    --verdigris:#4a6b5e;
+    --gold:#a9832e;
+    --muted:#71624a;
+    --shadow: 0 2px 10px rgba(28,23,18,.15);
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0;
+    background:
+      radial-gradient(ellipse at top left, #2a221a 0%, var(--ink) 55%);
+    color:var(--ink);
+    font-family: "Iowan Old Style","Palatino Linotype", Palatino, Georgia, serif;
+    min-height:100vh;
+  }
+  .display{
+    font-family: "Trajan Pro","Cinzel", "Iowan Old Style", Georgia, serif;
+    letter-spacing:.03em;
+  }
+  .mono{
+    font-family: "Courier New", monospace;
+  }
+
+  /* ---------- Loader screen ---------- */
+  #loader{
+    min-height:100vh;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    padding:24px;
+  }
+  .loader-card{
+    max-width:560px;
+    width:100%;
+    background:var(--parchment);
+    border:1px solid var(--rule);
+    border-radius:2px;
+    box-shadow:var(--shadow);
+    padding:44px 40px;
+    text-align:center;
+    position:relative;
+  }
+  .loader-card::before{
+    content:"";
+    position:absolute; inset:10px;
+    border:1px solid var(--rule);
+    pointer-events:none;
+  }
+  .loader-seal{
+    width:64px;height:64px;border-radius:50%;
+    background: radial-gradient(circle at 35% 30%, #b8462f, var(--seal-dark));
+    margin:0 auto 18px;
+    display:flex;align-items:center;justify-content:center;
+    color:#f2e6c9; font-size:26px; box-shadow: 0 3px 8px rgba(0,0,0,.35) inset, 0 2px 4px rgba(0,0,0,.3);
+  }
+  .loader-card h1{
+    font-size:28px; margin:0 0 6px;
+  }
+  .loader-card p{
+    color:var(--muted); font-size:15px; margin:0 0 26px; line-height:1.5;
+  }
+  #drop{
+    border:2px dashed var(--gold);
+    border-radius:2px;
+    padding:28px 16px;
+    cursor:pointer;
+    transition:.15s background;
+    background:rgba(169,131,46,.06);
+  }
+  #drop.drag{ background:rgba(169,131,46,.18); }
+  #drop span{ display:block; font-size:14px; color:var(--muted); margin-top:6px;}
+  #fileInput{ display:none; }
+  #loadError{
+    margin-top:16px; color:var(--seal); font-size:13.5px; display:none;
+  }
+
+  /* ---------- Sheet ---------- */
+  #sheet{ display:none; }
+  .wrap{ max-width:980px; margin:0 auto; padding:28px 16px 80px; }
+
+  .topbar{
+    display:flex; justify-content:space-between; align-items:center;
+    max-width:980px; margin:0 auto; padding:10px 16px;
+    color:#cbb98d; font-size:12.5px;
+  }
+  .topbar button{
+    background:none; border:1px solid #5a4d38; color:#cbb98d;
+    padding:6px 12px; border-radius:2px; cursor:pointer; font-family:inherit; font-size:12.5px;
+  }
+  .topbar button:hover{ background:#3a3021; }
+
+  .header-card{
+    background:var(--parchment);
+    border:1px solid var(--rule);
+    box-shadow:var(--shadow);
+    padding:26px 30px;
+    display:flex; gap:22px; align-items:center;
+    position:relative;
+  }
+  .portrait{
+    width:110px;height:110px; flex:none;
+    border-radius:50%;
+    object-fit:cover;
+    border:3px solid var(--gold);
+    box-shadow:0 2px 6px rgba(0,0,0,.3);
+    background:#ddd;
+  }
+  .header-text h1{
+    font-size:34px; margin:0 0 4px; color:var(--ink);
+  }
+  .header-text .sub{
+    color:var(--muted); font-size:15px; margin-bottom:8px;
+  }
+  .header-tags{ display:flex; flex-wrap:wrap; gap:8px; }
+  .tag{
+    font-size:11.5px; text-transform:uppercase; letter-spacing:.06em;
+    border:1px solid var(--gold); color:var(--gold);
+    padding:3px 9px; border-radius:20px;
+  }
+
+  .stat-row{
+    display:grid; grid-template-columns:repeat(auto-fit,minmax(110px,1fr));
+    gap:14px; margin-top:22px;
+  }
+  .stat-box{
+    background:var(--panel); border:1px solid var(--rule);
+    text-align:center; padding:14px 8px; border-radius:2px;
+  }
+  .stat-box .val{ font-size:26px; font-weight:bold; color:var(--seal); }
+  .stat-box .lbl{ font-size:11px; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); margin-top:2px;}
+  .stat-box.roll-target{ cursor:pointer; transition:.12s background,.12s border-color; }
+  .stat-box.roll-target:hover{ background:rgba(169,131,46,.12); border-color:var(--gold); }
+
+  .section{
+    background:var(--parchment); border:1px solid var(--rule);
+    box-shadow:var(--shadow); margin-top:18px; padding:22px 28px;
+  }
+  .section h2{
+    font-size:15px; text-transform:uppercase; letter-spacing:.12em;
+    color:var(--seal-dark); margin:0 0 16px;
+    border-bottom:1px solid var(--rule); padding-bottom:8px;
+    display:flex; align-items:center; gap:10px;
+  }
+  .section h2::after{ content:""; flex:1; height:1px; }
+
+  /* abilities */
+  .abilities{ display:grid; grid-template-columns:repeat(auto-fit,minmax(90px,1fr)); gap:12px; }
+  .ability{
+    border:1px solid var(--rule); border-radius:6px; padding:10px 6px; text-align:center;
+    background:var(--panel);
+  }
+  .ability .name{ font-size:11px; letter-spacing:.1em; text-transform:uppercase; color:var(--muted); }
+  .ability .score{ font-size:22px; font-weight:bold; margin:2px 0; cursor:pointer; border-radius:4px; transition:.12s background; }
+  .ability .score:hover{ background:rgba(169,131,46,.25); }
+  .ability .mod{
+    display:inline-block; min-width:34px; padding:2px 6px;
+    background:var(--seal); color:#f4e9cf; border-radius:12px; font-size:13px;
+  }
+  .ability .save{ font-size:10.5px; color:var(--verdigris); margin-top:5px; cursor:pointer; border-radius:3px; transition:.12s background; }
+  .ability .save:hover{ background:rgba(74,107,94,.2); }
+
+  /* skills */
+  .skill-grid{ display:grid; grid-template-columns:1fr 1fr; gap:4px 26px; }
+  @media (max-width:560px){ .skill-grid{ grid-template-columns:1fr; } }
+  .skill-row{
+    display:flex; justify-content:space-between; padding:4px 0;
+    border-bottom:1px dotted var(--rule); font-size:14px; cursor:pointer; border-radius:3px; transition:.12s background;
+  }
+  .skill-row:hover{ background:rgba(169,131,46,.12); }
+  .skill-row .mod{ font-weight:bold; }
+  .skill-row.prof .name::before{ content:"● "; color:var(--gold); }
+  .skill-row.expert .name::before{ content:"◆ "; color:var(--seal); }
+  .skill-row:not(.prof):not(.expert) .name::before{ content:"○ "; color:#c9bfa5; }
+
+  /* trait rows */
+  .kv{ display:flex; flex-wrap:wrap; gap:8px 30px; font-size:14px; margin-bottom:8px;}
+  .kv b{ color:var(--muted); font-weight:600; }
+
+  /* items */
+  .item-group{ margin-bottom:18px; }
+  .item-group h3{
+    font-size:12.5px; text-transform:uppercase; letter-spacing:.08em; color:var(--verdigris);
+    margin:0 0 8px;
+  }
+  table.itemtable{ width:100%; border-collapse:collapse; font-size:14px; }
+  table.itemtable td, table.itemtable th{
+    text-align:left; padding:5px 8px; border-bottom:1px solid var(--rule);
+  }
+  table.itemtable th{ font-size:11px; text-transform:uppercase; color:var(--muted); }
+  table.itemtable tr:hover td{ background:rgba(169,131,46,.08); }
+  .icon{ width:22px;height:22px;border-radius:3px;object-fit:cover;vertical-align:middle;margin-right:8px;}
+
+  /* spells */
+  .spell-level{ margin-bottom:18px; }
+  .spell-level h3{
+    font-size:13px; color:var(--seal-dark); margin:0 0 8px; text-transform:uppercase; letter-spacing:.06em;
+  }
+  .spell-card .school{ color:var(--muted); font-size:12px; font-weight:normal; margin-left:6px; }
+  .spell-card .prep-dot{ width:8px;height:8px;border-radius:50%; display:inline-block; margin-right:8px; background:#c9bfa5;}
+  .spell-card.prepared .prep-dot{ background:var(--seal); }
+  .spell-card.prepared > summary .item-summary-main{ font-weight:bold; }
+
+  .slot-grid{ display:flex; flex-direction:column; gap:8px; }
+  .slot-row{ display:flex; align-items:center; gap:14px; }
+  .slot-label{ font-size:13px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); width:110px; flex:none; }
+  .pip-row{ display:flex; gap:5px; flex-wrap:wrap; }
+  .pip{ width:14px;height:14px;border-radius:50%; border:1px solid var(--seal); display:inline-block; }
+  .pip.filled{ background:var(--seal); }
+  .pip.spent{ background:transparent; }
+  .slot-count{ font-size:12.5px; color:var(--muted); margin-left:auto; }
+
+  .currency-row{ display:flex; flex-wrap:wrap; gap:14px; }
+  .coin{
+    min-width:84px; text-align:center; padding:12px 10px;
+    border:1px solid var(--rule); border-radius:6px; background:var(--panel);
+  }
+  .coin-val{ font-size:20px; font-weight:bold; }
+  .coin-lbl{ font-size:11px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); margin-top:2px; }
+  .coin-pp .coin-val{ color:#5b6b73; }
+  .coin-gp .coin-val{ color:var(--gold); }
+  .coin-ep .coin-val{ color:#8a8a5c; }
+  .coin-sp .coin-val{ color:#8a8a8a; }
+  .coin-cp .coin-val{ color:#a15c33; }
+
+  /* dice roll toast */
+  #rollToast{
+    position:fixed; bottom:26px; right:26px; z-index:999;
+    background:var(--parchment); border:2px solid var(--gold);
+    box-shadow:0 6px 22px rgba(0,0,0,.4);
+    padding:18px 22px; border-radius:6px; min-width:220px;
+    display:flex; align-items:center; gap:16px;
+    transform:translateY(20px); opacity:0; pointer-events:none;
+    transition:transform .22s ease, opacity .22s ease;
+  }
+  #rollToast.show{ transform:translateY(0); opacity:1; }
+  .roll-die{
+    width:54px;height:54px; flex:none; position:relative;
+    display:flex; align-items:center; justify-content:center;
+    font-size:22px; font-weight:bold; color:#f4e9cf;
+    background: radial-gradient(circle at 35% 30%, #b8462f, var(--seal-dark));
+    clip-path: polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%);
+    box-shadow:0 2px 6px rgba(0,0,0,.35);
+  }
+  .roll-die.crit{ background: radial-gradient(circle at 35% 30%, #d4af37, #8a6d1e); }
+  .roll-die.fail{ background: radial-gradient(circle at 35% 30%, #555, #222); }
+  .roll-die.spin{ animation: dieSpin .5s ease-out; }
+  @keyframes dieSpin{
+    0%{ transform: rotate(0deg) scale(.6); }
+    60%{ transform: rotate(340deg) scale(1.08); }
+    100%{ transform: rotate(360deg) scale(1); }
+  }
+  .roll-info .roll-label{ font-size:12.5px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); }
+  .roll-info .roll-formula{ font-size:12px; color:var(--muted); margin-top:2px; }
+  .roll-info .roll-total{ font-size:24px; font-weight:bold; color:var(--seal-dark); margin-top:2px; }
+
+  /* inline enriched text: glossary chips and dice/damage links */
+  .ref-chip{
+    display:inline-block; font-size:.92em; padding:0 6px; border-radius:9px;
+    background:rgba(74,107,94,.14); color:var(--verdigris); border:1px solid rgba(74,107,94,.4);
+    cursor:help;
+  }
+  .dice-link{
+    font-family:inherit; font-size:1em; font-weight:600;
+    text-decoration:underline; text-decoration-color:currentColor; text-underline-offset:2px;
+    cursor:pointer; color:var(--seal-dark);
+  }
+  .dice-link::before{ content:"🎲"; font-size:.85em; margin-right:2px; text-decoration:none; display:inline-block; }
+  .dice-link.damage-link{ color:var(--seal); }
+  .dice-link.damage-link::before{ content:"🔥"; }
+  .dice-link:hover{ color:var(--gold); }
+  .dice-inert{
+    font-family:"Courier New", monospace; font-size:.92em; font-style:italic;
+    color:var(--muted); border-bottom:1px dotted var(--muted); cursor:help;
+  }
+
+  /* features */
+  .feat-list{ display:grid; gap:10px; }
+  details.feat{
+    border:1px solid var(--rule); border-radius:3px; background:var(--panel);
+  }
+  details.feat > summary{
+    cursor:pointer; padding:9px 12px; font-size:14.5px; list-style:none; display:flex; justify-content:space-between;
+  }
+  details.feat > summary::-webkit-details-marker{ display:none; }
+  details.feat > summary::after{ content:"+"; color:var(--gold); font-weight:bold; }
+  details.feat[open] > summary::after{ content:"–"; }
+  .feat-body{ padding:0 14px 14px; font-size:13.5px; color:#3a3125; line-height:1.5; }
+  .feat-body p{ margin:0 0 8px; }
+
+  .item-card > summary{ flex-wrap:wrap; gap:8px 16px; }
+  .item-summary-main{ display:flex; align-items:center; gap:8px; flex:1 1 auto; }
+  .item-summary-meta{ display:flex; gap:10px; font-size:12px; color:var(--muted); align-items:center; flex:0 0 auto; }
+  .item-summary-meta span{ white-space:nowrap; }
+  .tag.rarity-uncommon{ border-color:var(--verdigris); color:var(--verdigris); }
+  .tag.rarity-rare{ border-color:#3563a6; color:#3563a6; }
+  .tag.rarity-veryRare, .tag.rarity-very-rare{ border-color:#7a3ba6; color:#7a3ba6; }
+  .tag.rarity-legendary{ border-color:var(--seal); color:var(--seal); }
+  .tag.rarity-artifact{ border-color:#b8860b; color:#b8860b; }
+  .tag.attune-tag{ border-color:var(--gold); color:var(--gold); font-size:10.5px; }
+
+  .bio-text{ font-size:14.5px; line-height:1.65; color:#3a3125; }
+  .bio-text p{ margin:0 0 10px; }
+
+  .empty-note{ color:var(--muted); font-size:13.5px; font-style:italic; }
+
+  /* tabs */
+  .tabbar{
+    display:flex; gap:4px; margin-top:18px; border-bottom:1px solid var(--rule);
+    flex-wrap:wrap;
+  }
+  .tabbtn{
+    font-family:inherit; font-size:13px; text-transform:uppercase; letter-spacing:.08em;
+    background:none; border:1px solid var(--rule); border-bottom:none;
+    padding:10px 18px; cursor:pointer; color:var(--muted);
+    border-radius:3px 3px 0 0; position:relative; top:1px;
+  }
+  .tabbtn.active{
+    background:var(--parchment); color:var(--seal-dark); font-weight:bold;
+    border-color:var(--rule); border-bottom:1px solid var(--parchment);
+  }
+  .tabpanel{ display:none; }
+  .tabpanel.active{ display:block; }
+  .tabpanel .section{ margin-top:0; border-top:none; }
+
+  .subtabbar{
+    display:flex; gap:6px; margin-bottom:16px; flex-wrap:wrap;
+  }
+  .subtabbtn{
+    font-family:inherit; font-size:12px; text-transform:uppercase; letter-spacing:.06em;
+    background:var(--panel); border:1px solid var(--rule);
+    padding:7px 14px; cursor:pointer; color:var(--muted); border-radius:16px;
+  }
+  .subtabbtn.active{ background:var(--verdigris); color:#f4ecd8; border-color:var(--verdigris); font-weight:bold; }
+  .subtabpanel{ display:none; }
+  .subtabpanel.active{ display:block; }
+
+  @media (max-width:600px){
+    .header-card{ flex-direction:column; text-align:center; }
+  }
+</style>
+</head>
+<body>
+
+<div id="loader">
+  <div class="loader-card">
+    <div class="loader-seal">⚜</div>
+    <h1 class="display">Character Codex</h1>
+    <p>Load a Foundry VTT (dnd5e) character export — a plain <code>.json</code> file or a compressed <code>.json.gz</code> file — to view the sheet.</p>
+    <div id="drop">
+      <div class="display" style="font-size:16px;">Drop file here, or click to browse</div>
+      <span>.json or .json.gz</span>
+    </div>
+    <input type="file" id="fileInput" accept=".json,.gz,application/json,application/gzip">
+    <div id="loadError"></div>
+  </div>
+</div>
+
+<div class="topbar" id="topbar" style="display:none;">
+  <div class="display" id="topbarName">—</div>
+  <button id="loadAnother">Load another file</button>
+</div>
+
+<div id="sheet"><div class="wrap" id="sheetContent"></div></div>
+
+<div id="rollToast">
+  <div class="roll-die" id="rollDie">20</div>
+  <div class="roll-info">
+    <div class="roll-label" id="rollLabel">Check</div>
+    <div class="roll-formula" id="rollFormula">d20 + 0</div>
+    <div class="roll-total" id="rollTotal">0</div>
+  </div>
+</div>
+
+<script>
+(function(){
+  const loader = document.getElementById('loader');
+  const sheet = document.getElementById('sheet');
+  const topbar = document.getElementById('topbar');
+  const drop = document.getElementById('drop');
+  const fileInput = document.getElementById('fileInput');
+  const loadError = document.getElementById('loadError');
+
+  drop.addEventListener('click', () => fileInput.click());
+  ['dragenter','dragover'].forEach(ev => drop.addEventListener(ev, e => {
+    e.preventDefault(); drop.classList.add('drag');
+  }));
+  ['dragleave','drop'].forEach(ev => drop.addEventListener(ev, e => {
+    e.preventDefault(); drop.classList.remove('drag');
+  }));
+  drop.addEventListener('drop', e => {
+    if(e.dataTransfer.files.length) handleFile(e.dataTransfer.files[0]);
+  });
+  fileInput.addEventListener('change', e => {
+    if(e.target.files.length) handleFile(e.target.files[0]);
+  });
+  document.getElementById('loadAnother').addEventListener('click', () => {
+    sheet.style.display='none'; topbar.style.display='none'; loader.style.display='flex';
+    fileInput.value='';
+  });
+
+  function showError(msg){
+    loadError.style.display='block';
+    loadError.textContent = msg;
+  }
+
+  async function handleFile(file){
+    loadError.style.display='none';
+    try{
+      let buf = await file.arrayBuffer();
+      const isGz = file.name.endsWith('.gz') || (buf.byteLength>2 && new Uint8Array(buf)[0]===0x1f && new Uint8Array(buf)[1]===0x8b);
+      let text;
+      if(isGz){
+        if(typeof DecompressionStream === 'undefined'){
+          showError('This browser cannot decompress .gz files. Please unzip the file first and load the plain .json, or use a recent Chrome/Edge/Firefox version.');
+          return;
+        }
+        const ds = new DecompressionStream('gzip');
+        const stream = new Blob([buf]).stream().pipeThrough(ds);
+        text = await new Response(stream).text();
+      } else {
+        text = new TextDecoder('utf-8').decode(buf);
+      }
+      const data = JSON.parse(text);
+      render(data);
+    } catch(err){
+      console.error(err);
+      showError('Could not read that file as a Foundry character JSON. (' + err.message + ')');
+    }
+  }
+
+  // ---------- helpers ----------
+  const ABIL_NAMES = {str:'Strength',dex:'Dexterity',con:'Constitution',int:'Intelligence',wis:'Wisdom',cha:'Charisma'};
+  const SKILL_NAMES = {
+    acr:['Acrobatics','dex'],ani:['Animal Handling','wis'],arc:['Arcana','int'],ath:['Athletics','str'],
+    dec:['Deception','cha'],his:['History','int'],ins:['Insight','wis'],itm:['Intimidation','cha'],
+    inv:['Investigation','int'],med:['Medicine','wis'],nat:['Nature','int'],prc:['Perception','wis'],
+    prf:['Performance','cha'],per:['Persuasion','cha'],rel:['Religion','int'],slt:['Sleight of Hand','dex'],
+    ste:['Stealth','dex'],sur:['Survival','wis']
+  };
+  const SCHOOL_NAMES = {abj:'Abjuration',con:'Conjuration',div:'Divination',enc:'Enchantment',evo:'Evocation',ill:'Illusion',nec:'Necromancy',trs:'Transmutation'};
+
+  function mod(score){ return Math.floor((score-10)/2); }
+  function fmtMod(n){ return (n>=0?'+':'') + n; }
+
+  // ---------- Formula helpers (for init.bonus and similar dnd5e roll-data formulas) ----------
+  function resolveFormulaTokens(formula, ctx){
+    if(!formula) return '';
+    let f = String(formula);
+    f = f.replace(/@abilities\.(\w+)\.(mod|value)/gi, (m,k,prop)=>{
+      const ab = ctx.abilities[k];
+      if(!ab) return '0';
+      return prop.toLowerCase()==='mod' ? mod(ab.value) : ab.value;
+    });
+    f = f.replace(/@classes\.(\w+)\.levels/gi, (m, ident)=>{
+      const cls = (ctx.classItems||[]).find(c => c.system && c.system.identifier === ident.toLowerCase());
+      return cls ? (cls.system.levels||0) : 0;
+    });
+    f = f.replace(/@attributes\.spelldc\b/gi, ()=>{
+      const abilKey = ctx.spellAbility || 'int';
+      const abMod = ctx.abilities[abilKey] ? mod(ctx.abilities[abilKey].value) : 0;
+      return 8 + (ctx.prof||0) + abMod;
+    });
+    f = f.replace(/@bonus\.(\w+)\.(\w+)/gi, (m,a,b)=>{
+      const val = ctx.bonuses && ctx.bonuses[a] && ctx.bonuses[a][b];
+      const num = parseFloat(val);
+      return isNaN(num) ? 0 : num;
+    });
+    f = f.replace(/@(attributes\.)?prof(\.value)?\b/gi, ctx.prof);
+    f = f.replace(/@details\.level\b/gi, ctx.level);
+    return f;
+  }
+  function rollDiceTokens(formula){
+    return String(formula).replace(/(\d*)d(\d+)/gi, (m, numStr, sides)=>{
+      const num = numStr ? parseInt(numStr,10) : 1;
+      let sum = 0;
+      for(let i=0;i<num;i++) sum += 1 + Math.floor(Math.random()*parseInt(sides,10));
+      return sum;
+    });
+  }
+  function safeEval(expr){
+    const e = String(expr).trim();
+    if(!e) return 0;
+    if(!/^[0-9+\-*/().\s]*$/.test(e)) return 0;
+    try { return Function('"use strict";return (' + e + ')')(); } catch(err){ return 0; }
+  }
+  // Like safeEval, but also understands max()/min()/ceil()/floor(); returns null (not 0) on failure
+  // so callers can distinguish "resolves to zero" from "could not be resolved".
+  function safeEvalWithFunctions(expr){
+    const e = String(expr).trim();
+    if(!e) return null;
+    const working = e
+      .replace(/\bmax\s*\(/gi, 'Math.max(')
+      .replace(/\bmin\s*\(/gi, 'Math.min(')
+      .replace(/\bceil\s*\(/gi, 'Math.ceil(')
+      .replace(/\bfloor\s*\(/gi, 'Math.floor(');
+    const stripped = working.replace(/Math\.(max|min|ceil|floor)/gi, '');
+    if(!/^[0-9+\-*/().,\s]*$/.test(stripped)) return null;
+    try {
+      const val = Function('"use strict";return (' + working + ')')();
+      return (typeof val === 'number' && isFinite(val)) ? val : null;
+    } catch(err){ return null; }
+  }
+
+  // ---------- Dice rolling ----------
+  const rollToast = document.getElementById('rollToast');
+  const rollDie = document.getElementById('rollDie');
+  const rollLabel = document.getElementById('rollLabel');
+  const rollFormula = document.getElementById('rollFormula');
+  const rollTotal = document.getElementById('rollTotal');
+  let rollHideTimer = null;
+
+  function doRoll(label, modStr, extraFormula){
+    const baseMod = parseInt(modStr, 10) || 0;
+    let extraVal = 0;
+    let extraText = '';
+    if(extraFormula && extraFormula.trim()){
+      const rolled = rollDiceTokens(extraFormula);
+      extraVal = safeEval(rolled) || 0;
+      if(extraVal){
+        extraText = ` ${extraVal>=0?'+':'-'} ${Math.abs(extraVal)}`;
+      }
+    }
+    const totalMod = baseMod + extraVal;
+    const die = 1 + Math.floor(Math.random()*20);
+    const total = die + totalMod;
+
+    rollLabel.textContent = label;
+    rollFormula.textContent = `d20 ${baseMod>=0?'+':'-'} ${Math.abs(baseMod)}${extraText}`;
+    rollDie.textContent = die;
+    rollTotal.textContent = total;
+
+    rollDie.classList.remove('crit','fail','spin');
+    void rollDie.offsetWidth; // restart animation
+    rollDie.classList.add('spin');
+    if(die===20) rollDie.classList.add('crit');
+    else if(die===1) rollDie.classList.add('fail');
+
+    rollToast.classList.add('show');
+    clearTimeout(rollHideTimer);
+    rollHideTimer = setTimeout(()=> rollToast.classList.remove('show'), 3200);
+  }
+
+  document.addEventListener('dblclick', (e)=>{
+    const target = e.target.closest('[data-roll-mod]');
+    if(!target) return;
+    doRoll(
+      target.getAttribute('data-roll-label') || 'Check',
+      target.getAttribute('data-roll-mod'),
+      target.getAttribute('data-roll-extra') || ''
+    );
+  });
+
+  function doInlineRoll(label, formula){
+    const resolvedStr = rollDiceTokens(formula);
+    const total = safeEval(resolvedStr);
+
+    rollLabel.textContent = label;
+    rollFormula.textContent = formula.trim() + (resolvedStr !== formula.trim() ? ` (${resolvedStr.trim()})` : '');
+    rollDie.textContent = total;
+    rollTotal.textContent = total;
+
+    rollDie.classList.remove('crit','fail','spin');
+    void rollDie.offsetWidth;
+    rollDie.classList.add('spin');
+
+    rollToast.classList.add('show');
+    clearTimeout(rollHideTimer);
+    rollHideTimer = setTimeout(()=> rollToast.classList.remove('show'), 3200);
+  }
+
+  document.addEventListener('click', (e)=>{
+    const link = e.target.closest('.dice-link');
+    if(!link) return;
+    e.preventDefault();
+    const formula = link.getAttribute('data-dice-formula') || '';
+    const label = link.getAttribute('data-dice-label') || 'Roll';
+    doInlineRoll(label, formula);
+  });
+
+  rollToast.addEventListener('click', ()=>{
+    rollToast.classList.remove('show');
+    clearTimeout(rollHideTimer);
+  });
+  function stripHtml(html){
+    if(!html) return '';
+    // remove script/style tags defensively; otherwise pass through basic formatting tags
+    return html.replace(/<script[\s\S]*?<\/script>/gi,'').replace(/<style[\s\S]*?<\/style>/gi,'');
+  }
+
+  // ---------- Rules-text enrichment (Foundry &Reference / [[/r ]] / [[/damage ]]) ----------
+  const GLOSSARY = {
+    invisible:"Can't be seen without a special sense; attacks against it have disadvantage, its attacks have advantage.",
+    prone:'Lying down; melee attacks against it have advantage, ranged attacks have disadvantage, and it has disadvantage on its own attacks.',
+    grappled:"Speed becomes 0; ends if the grappler is incapacitated or the creature is moved out of the grappler's reach.",
+    restrained:'Speed becomes 0; attacks against it have advantage, its own attacks have disadvantage, and it has disadvantage on Dex saves.',
+    poisoned:'Disadvantage on attack rolls and ability checks.',
+    paralyzed:"Incapacitated, can't move or speak, automatically fails Str/Dex saves, and nearby attacks against it are automatic critical hits.",
+    stunned:'Incapacitated, cannot move, and can speak only falteringly; automatically fails Str/Dex saves.',
+    unconscious:'Incapacitated, drops what it is holding, falls prone, automatically fails Str/Dex saves, and nearby attacks are automatic critical hits.',
+    blinded:"Can't see and automatically fails sight-based checks; attacks against it have advantage, its own attacks have disadvantage.",
+    deafened:"Can't hear and automatically fails hearing-based checks.",
+    frightened:'Disadvantage on checks and attacks while the source of fear is in sight; cannot willingly move closer to it.',
+    charmed:"Can't attack the charmer, and the charmer has advantage on social checks against it.",
+    incapacitated:"Can't take actions or reactions.",
+    exhaustion:'Cumulative levels impose escalating penalties, from disadvantage on checks up to death at the highest level.',
+    petrified:'Transformed, along with any nonmagical objects worn or carried, into a solid substance; incapacitated, resistant to all damage, and fails Str/Dex saves.',
+    vocal:'A spoken component required to cast the spell.',
+    somatic:'A precise hand gesture required to cast the spell.',
+    material:'A specific physical component required to cast the spell.',
+    ritual:'Can be cast as a ritual, taking 10 extra minutes but consuming no spell slot.',
+    concentration:'Requires ongoing focus; ends early if concentration is broken or another concentration spell is cast.',
+    force:'Damage from pure magical energy.',
+    fire:'Damage from flame or intense heat.',
+    cold:'Damage from freezing temperatures.',
+    acid:'Damage from corrosive substances.',
+    poison:'Damage from toxins.',
+    necrotic:'Damage that withers matter and drains life.',
+    radiant:'Damage from divine or holy energy.',
+    psychic:'Damage that afflicts the mind.',
+    thunder:'Damage from concussive sound.',
+    lightning:'Damage from electrical energy.',
+    bludgeoning:'Damage from blunt force impact.',
+    piercing:'Damage from puncturing or stabbing.',
+    slashing:'Damage from cutting or slicing.'
+  };
+
+  function enrichText(html, ctx){
+    if(!html) return html;
+    ctx = ctx || {abilities:{}, prof:0, level:1, classItems:[], spellAbility:'int', bonuses:{}};
+    let out = html;
+    // [[/damage 3d8 type=bludgeoning]] -> clickable damage roll
+    out = out.replace(/\[\[\/damage\s+([^\]]+?)\]\]/gi, (m, inner)=>{
+      const typeMatch = inner.match(/type\s*=\s*(\w+)/i);
+      const type = typeMatch ? typeMatch[1].toLowerCase() : '';
+      const dice = inner.replace(/type\s*=\s*\w+/i,'').trim();
+      const label = type ? `${dice} ${type}` : dice;
+      return `<a href="#" class="dice-link damage-link" data-dice-formula="${esc(dice)}" data-dice-label="${esc(label)} Damage">${esc(label)}</a>`;
+    });
+    // [[/r 2d4 + 2]] -> clickable generic roll
+    out = out.replace(/\[\[\/r\s+([^\]]+?)\]\]/gi, (m, inner)=>{
+      const formula = inner.trim();
+      return `<a href="#" class="dice-link roll-link" data-dice-formula="${esc(formula)}" data-dice-label="${esc(formula)} Roll">${esc(formula)}</a>`;
+    });
+    // [[/save ability=int dc=13]] / [[/save ability=wis dc=@attributes.spelldc format=long]]
+    // -> informational chip: this describes what a TARGET must roll, not a roll this character makes.
+    out = out.replace(/\[\[\/save\s+([^\]]+?)\]\]/gi, (m, inner)=>{
+      const abilMatch = inner.match(/ability\s*=\s*(\w+)/i);
+      const dcMatch = inner.match(/dc\s*=\s*([^\s\]]+)/i);
+      const abilKey = abilMatch ? abilMatch[1].toLowerCase() : '';
+      const abilFull = ABIL_NAMES[abilKey] || capitalizeWords(abilKey);
+      if(dcMatch){
+        const resolved = resolveFormulaTokens(dcMatch[1], ctx);
+        const val = safeEvalWithFunctions(resolved);
+        if(val !== null) return `<span class="ref-chip">DC ${Math.round(val)} ${esc(abilFull)} Saving Throw</span>`;
+        return `<span class="dice-inert" title="Formula could not be resolved: ${esc(dcMatch[1])}">DC ? ${esc(abilFull)} Saving Throw</span>`;
+      }
+      return `<span class="ref-chip">${esc(abilFull)} Saving Throw</span>`;
+    });
+    // [[/check ability=int skill=inv dc=@attributes.spelldc]] -> informational chip, same reasoning as /save
+    out = out.replace(/\[\[\/check\s+([^\]]+?)\]\]/gi, (m, inner)=>{
+      const abilMatch = inner.match(/ability\s*=\s*(\w+)/i);
+      const skillMatch = inner.match(/skill\s*=\s*(\w+)/i);
+      const dcMatch = inner.match(/dc\s*=\s*([^\s\]]+)/i);
+      const abilKey = abilMatch ? abilMatch[1].toLowerCase() : '';
+      const abilFull = ABIL_NAMES[abilKey] || capitalizeWords(abilKey);
+      const skillFull = skillMatch ? (SKILL_NAMES[skillMatch[1].toLowerCase()] ? SKILL_NAMES[skillMatch[1].toLowerCase()][0] : capitalizeWords(skillMatch[1])) : '';
+      const label = skillFull ? `${abilFull} (${skillFull}) Check` : `${abilFull} Check`;
+      if(dcMatch){
+        const resolved = resolveFormulaTokens(dcMatch[1], ctx);
+        const val = safeEvalWithFunctions(resolved);
+        if(val !== null) return `<span class="ref-chip">DC ${Math.round(val)} ${esc(label)}</span>`;
+        return `<span class="dice-inert" title="Formula could not be resolved: ${esc(dcMatch[1])}">DC ? ${esc(label)}</span>`;
+      }
+      return `<span class="ref-chip">${esc(label)}</span>`;
+    });
+    // [[/ddbifunc functionName="arcaneRecovery" ...]] -> scripted D&D Beyond behavior, not executable here
+    out = out.replace(/\[\[\/ddbifunc\s+([^\]]+?)\]\]/gi, (m, inner)=>{
+      const fnMatch = inner.match(/functionName\s*=\s*"([^"]+)"/i);
+      const fnName = fnMatch ? fnMatch[1] : 'function';
+      const label = capitalizeWords(fnName.replace(/([a-z0-9])([A-Z])/g, '$1 $2'));
+      return `<span class="dice-inert" title="Automated D&amp;D Beyond behavior — not available outside Foundry">${esc(label)}</span>`;
+    });
+    // [[/roll @scale.artificer.infuse-item]] -> can't resolve without character-scale data; show as inert text
+    out = out.replace(/\[\[\/roll\s+([^\]]+?)\]\]/gi, (m, inner)=>{
+      const formula = inner.trim();
+      if(/@/.test(formula)){
+        return `<span class="dice-inert" title="Scales with character level or feature — value not stored in this export">${esc(formula)}</span>`;
+      }
+      return `<a href="#" class="dice-link roll-link" data-dice-formula="${esc(formula)}" data-dice-label="${esc(formula)} Roll">${esc(formula)}</a>`;
+    });
+    // Bare formula, e.g. [[8 + @abilities.int.mod + @prof]] -> resolve inline to a plain number
+    out = out.replace(/\[\[(?!\/)([^\]]+?)\]\]/g, (m, inner)=>{
+      const raw = inner.trim();
+      const resolved = resolveFormulaTokens(raw, ctx);
+      const val = safeEvalWithFunctions(resolved);
+      if(val !== null) return String(Math.round(val));
+      return `<span class="dice-inert" title="Formula could not be resolved: ${esc(raw)}">${esc(raw)}</span>`;
+    });
+    // &Reference[...] (may appear HTML-escaped as &amp;Reference[...]) -> styled glossary chip.
+    // Handles: [key]{Label}, [key], [key apply=false], [type=value], [type=value]{Label}
+    out = out.replace(/&(?:amp;)?Reference\[([^\]]+)\](?:\{([^}]*)\})?/g, (m, inner, explicitLabel)=>{
+      const firstToken = inner.trim().split(/\s+/)[0];
+      let key = firstToken;
+      if(firstToken.includes('=')) key = firstToken.split('=')[1];
+      const label = explicitLabel || LABEL_OVERRIDES[key.toLowerCase()] || capitalizeWords(key);
+      const def = GLOSSARY[key.toLowerCase()];
+      return `<span class="ref-chip"${def ? ` title="${esc(def)}"` : ''}>${esc(label)}</span>`;
+    });
+    return out;
+  }
+  const LABEL_OVERRIDES = {dimlight:'Dim Light', heavilyobscured:'Heavily Obscured', difficultterrain:'Difficult Terrain'};
+  function capitalizeWords(s){ return s && s.length ? s.charAt(0).toUpperCase()+s.slice(1) : s; }
+  function esc(s){ return (s==null?'':String(s)).replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+
+  function render(actor){
+    const sys = actor.system || {};
+    const items = actor.items || [];
+    const abilities = sys.abilities || {};
+    const details = sys.details || {};
+    const attrs = sys.attributes || {};
+    const traits = sys.traits || {};
+    const skills = sys.skills || {};
+
+    // classes / level
+    const classItems = items.filter(i=>i.type==='class');
+    const subclassItems = items.filter(i=>i.type==='subclass');
+    const totalLevel = classItems.reduce((a,c)=> a + (c.system && c.system.levels || 0), 0) || 1;
+    const prof = 2 + Math.floor((totalLevel-1)/4);
+    const enrichCtx = {
+      abilities,
+      prof,
+      level: totalLevel,
+      classItems,
+      spellAbility: (attrs.spellcasting) || 'int',
+      bonuses: sys.bonuses || {}
+    };
+    const raceItem = items.find(i=>i.type==='race');
+    const bgItem = items.find(i=>i.type==='background');
+
+    const classLine = classItems.map(c=>{
+      const sub = subclassItems.find(s => s.system && s.system.classIdentifier === (c.system && c.system.identifier));
+      return `${c.name}${sub? ' ('+sub.name+')':''} ${c.system.levels}`;
+    }).join(' / ');
+
+    // AC estimate
+    let ac = '—';
+    if(attrs.ac && typeof attrs.ac.value === 'number'){
+      ac = attrs.ac.value;
+    } else {
+      const dexMod = mod(abilities.dex ? abilities.dex.value : 10);
+      const equippedArmor = items.find(i=>i.type==='equipment' && i.system && i.system.equipped &&
+        i.system.armor && typeof i.system.armor.value === 'number' && i.system.type && i.system.type.value !== 'shield');
+      const shield = items.find(i=>i.type==='equipment' && i.system && i.system.equipped &&
+        i.system.type && i.system.type.value === 'shield');
+      let base = 10 + dexMod;
+      if(equippedArmor){
+        const cap = equippedArmor.system.armor.dex;
+        const dexBonus = (cap===null || cap===undefined) ? dexMod : Math.min(dexMod, cap);
+        base = equippedArmor.system.armor.value + dexBonus;
+      }
+      if(shield && shield.system.armor && typeof shield.system.armor.value === 'number'){
+        base += shield.system.armor.value;
+      }
+      ac = base + ' (est.)';
+    }
+
+    const hp = attrs.hp || {};
+    const conMod = mod(abilities.con ? abilities.con.value : 10);
+    let hpMax = hp.max;
+    if(hpMax == null){
+      const originalClassId = details.originalClass;
+      let firstClass = classItems.find(c => c._id === originalClassId) || classItems[0];
+      let total = 0;
+      classItems.forEach(c=>{
+        const denom = parseInt((c.system && c.system.hd && c.system.hd.denomination || 'd6').replace('d',''), 10) || 6;
+        const levels = (c.system && c.system.levels) || 0;
+        const isFirst = firstClass && c._id === firstClass._id;
+        for(let lvl=1; lvl<=levels; lvl++){
+          if(isFirst && lvl===1){
+            total += denom + conMod;
+          } else {
+            total += Math.ceil(denom/2) + 1 + conMod;
+          }
+        }
+      });
+      hpMax = total || null;
+    }
+    const hpMaxLabel = (attrs.hp && attrs.hp.max == null && hpMax) ? hpMax + ' (est.)' : hpMax;
+
+    const initAbilityKey = (attrs.init && attrs.init.ability) || 'dex';
+    const initAbilityMod = mod(abilities[initAbilityKey] ? abilities[initAbilityKey].value : 10);
+    const initBonusRaw = (attrs.init && attrs.init.bonus) || '';
+    const initBonusResolved = resolveFormulaTokens(initBonusRaw, enrichCtx);
+    const initStaticBonus = initBonusRaw && !/d\d/i.test(initBonusResolved) ? (safeEval(initBonusResolved) || 0) : 0;
+    const initTotalMod = initAbilityMod + initStaticBonus;
+    const init = initTotalMod; // kept for display in stat box
+    const speed = attrs.movement ? (attrs.movement.walk + ' ' + (attrs.movement.units||'ft')) : '—';
+
+    document.getElementById('topbarName').textContent = actor.name || 'Unnamed';
+
+    // ---- Abilities ----
+    const abilOrder = ['str','dex','con','int','wis','cha'];
+    const abilitiesHtml = abilOrder.map(k=>{
+      const a = abilities[k];
+      if(!a) return '';
+      const m = mod(a.value);
+      const saveMod = m + (a.proficient ? prof : 0);
+      return `<div class="ability">
+        <div class="name">${ABIL_NAMES[k]}</div>
+        <div class="score" data-roll-mod="${m}" data-roll-label="${ABIL_NAMES[k]} Check">${a.value}</div>
+        <div class="mod">${fmtMod(m)}</div>
+        <div class="save" data-roll-mod="${saveMod}" data-roll-label="${ABIL_NAMES[k]} Save">Save ${fmtMod(saveMod)}${a.proficient? ' ●':''}</div>
+      </div>`;
+    }).join('');
+
+    // ---- Skills ----
+    const skillOrder = Object.keys(SKILL_NAMES).sort((a,b)=> SKILL_NAMES[a][0].localeCompare(SKILL_NAMES[b][0]));
+    const skillsHtml = skillOrder.map(k=>{
+      const s = skills[k];
+      if(!s) return '';
+      const abilKey = s.ability || SKILL_NAMES[k][1];
+      const abilMod = mod(abilities[abilKey] ? abilities[abilKey].value : 10);
+      const profMult = s.value || 0; // 0,0.5,1,2
+      const total = abilMod + Math.floor(prof * profMult);
+      const cls = profMult >= 2 ? 'expert' : (profMult >= 1 ? 'prof' : '');
+      return `<div class="skill-row ${cls}" data-roll-mod="${total}" data-roll-label="${SKILL_NAMES[k][0]} Check">
+        <span class="name">${SKILL_NAMES[k][0]} <small style="color:var(--muted)">(${abilKey})</small></span>
+        <span class="mod">${fmtMod(total)}</span>
+      </div>`;
+    }).join('');
+
+    // ---- Traits ----
+    const langs = (traits.languages && traits.languages.value || []).map(l=>capitalize(l));
+    const langCustom = traits.languages && traits.languages.custom;
+    const resist = (traits.dr && traits.dr.value || []).map(capitalize);
+    const immune = (traits.di && traits.di.value || []).map(capitalize);
+    const vuln = (traits.dv && traits.dv.value || []).map(capitalize);
+    const condImmune = (traits.ci && traits.ci.value || []).map(capitalize);
+    const senses = attrs.senses || {};
+    const senseList = Object.entries(senses.ranges||{}).filter(([,v])=>v>0).map(([k,v])=>`${capitalize(k)} ${v} ${senses.units||'ft'}`);
+
+    function traitKV(label, arr, custom){
+      const all = arr.slice();
+      if(custom) all.push(custom);
+      if(!all.length) return '';
+      return `<div class="kv"><b>${label}:</b> ${all.join(', ')}</div>`;
+    }
+
+    // ---- Items grouped ----
+    function fmtPrice(sys){
+      const p = sys && sys.price;
+      if(!p || !p.value) return '';
+      return `${p.value} ${p.denomination||'gp'}`;
+    }
+    function rarityBadge(sys){
+      const r = sys && sys.rarity;
+      if(!r || r==='common' || r==='') return '';
+      return `<span class="tag rarity-${esc(r)}">${esc(capitalize(r))}</span>`;
+    }
+    function attunementBadge(sys){
+      if(!sys) return '';
+      if(sys.attunement === 'required' || (sys.attunement && sys.attunement !== '')){
+        return `<span class="tag attune-tag">${sys.attuned? 'Attuned':'Requires Attunement'}</span>`;
+      }
+      return '';
+    }
+    function itemCards(list, extraFn){
+      return list.map(i=>{
+        const sysd = i.system || {};
+        const q = sysd.quantity;
+        const w = sysd.weight && sysd.weight.value;
+        const price = fmtPrice(sysd);
+        const desc = sysd.description && sysd.description.value;
+        const extra = extraFn ? extraFn(i) : '';
+        return `<details class="feat item-card">
+          <summary>
+            <span class="item-summary-main">
+              <img class="icon" src="${esc(i.img||'')}" onerror="this.style.display='none'">${esc(i.name)}
+              ${rarityBadge(sysd)}${attunementBadge(sysd)}
+            </span>
+            <span class="item-summary-meta">
+              ${q!=null?`<span>Qty ${q}</span>`:''}
+              ${w!=null?`<span>${w} lb</span>`:''}
+              ${price?`<span>${price}</span>`:''}
+              ${extra}
+            </span>
+          </summary>
+          <div class="feat-body">${enrichText(stripHtml(desc), enrichCtx) || '<p class="empty-note">No description.</p>'}</div>
+        </details>`;
+      }).join('');
+    }
+
+    const weapons = items.filter(i=>i.type==='weapon');
+    const equipment = items.filter(i=>i.type==='equipment');
+    const consumables = items.filter(i=>i.type==='consumable');
+    const tools = items.filter(i=>i.type==='tool');
+    const containers = items.filter(i=>i.type==='container');
+    const loot = items.filter(i=>i.type==='loot');
+
+    function invSection(title, list, extraFn){
+      if(!list.length) return '';
+      return `<div class="item-group"><h3>${title}</h3>
+        <div class="feat-list">${itemCards(list, extraFn)}</div></div>`;
+    }
+
+    const weaponDmg = i=>{
+      const d = i.system && i.system.damage && i.system.damage.base;
+      if(!d || !d.number) return '';
+      return `<span>${d.number}d${d.denomination}${d.bonus?('+'+d.bonus):''} ${(d.types||[]).join('/')}</span>`;
+    };
+    const equippedTag = i=> i.system && i.system.equipped ? '<span>Equipped</span>':'';
+
+    const weaponsToolsHtml = [
+      invSection('Weapons', weapons, weaponDmg),
+      invSection('Tools', tools),
+    ].join('') || '<div class="empty-note">No weapons or tools found.</div>';
+
+    const equipContainersHtml = [
+      invSection('Equipment', equipment, equippedTag),
+      invSection('Containers', containers),
+    ].join('') || '<div class="empty-note">No equipment or containers found.</div>';
+
+    const consumablesHtml = invSection('Consumables', consumables) || '<div class="empty-note">No consumables found.</div>';
+
+    // ---- Currency ----
+    const currency = sys.currency || {};
+    const CURRENCY_LABELS = {pp:'Platinum',gp:'Gold',ep:'Electrum',sp:'Silver',cp:'Copper'};
+    const currencyOrder = ['pp','gp','ep','sp','cp'];
+    const hasCurrency = currencyOrder.some(k => currency[k]);
+    const currencyHtml = hasCurrency ? `<div class="item-group"><h3>Currency</h3>
+      <div class="currency-row">
+        ${currencyOrder.filter(k=>currency[k]!=null).map(k=>`
+          <div class="coin coin-${k}">
+            <div class="coin-val">${currency[k]||0}</div>
+            <div class="coin-lbl">${CURRENCY_LABELS[k]}</div>
+          </div>`).join('')}
+      </div>
+    </div>` : '';
+
+    const lootCurrencyHtml = [
+      invSection('Loot', loot),
+      currencyHtml,
+    ].join('') || '<div class="empty-note">No loot or currency found.</div>';
+
+    // ---- Spells ----
+    // Standard 5e multiclass spellcaster slot table (index = total caster level 1-20)
+    const MC_SLOT_TABLE = [
+      null,
+      [2,0,0,0,0,0,0,0,0],[3,0,0,0,0,0,0,0,0],[4,2,0,0,0,0,0,0,0],[4,3,0,0,0,0,0,0,0],
+      [4,3,2,0,0,0,0,0,0],[4,3,3,0,0,0,0,0,0],[4,3,3,1,0,0,0,0,0],[4,3,3,2,0,0,0,0,0],
+      [4,3,3,3,1,0,0,0,0],[4,3,3,3,2,0,0,0,0],[4,3,3,3,2,1,0,0,0],[4,3,3,3,2,1,0,0,0],
+      [4,3,3,3,2,1,1,0,0],[4,3,3,3,2,1,1,0,0],[4,3,3,3,2,1,1,1,0],[4,3,3,3,2,1,1,1,0],
+      [4,3,3,3,2,1,1,1,1],[4,3,3,3,3,1,1,1,1],[4,3,3,3,3,2,1,1,1],[4,3,3,3,3,2,2,1,1]
+    ];
+    const PACT_TABLE = [null,[1,1],[2,1],[2,2],[2,2],[2,3],[2,3],[2,4],[2,4],[2,5],[2,5],[3,5],[3,5],[3,5],[3,5],[3,5],[3,5],[4,5],[4,5],[4,5],[4,5]];
+
+    let mcCasterLevel = 0;
+    let pactLevel = 0;
+    classItems.forEach(c=>{
+      const prog = c.system && c.system.spellcasting && c.system.spellcasting.progression;
+      const lvl = (c.system && c.system.levels) || 0;
+      if(prog === 'full') mcCasterLevel += lvl;
+      else if(prog === 'half') mcCasterLevel += Math.floor(lvl/2);
+      else if(prog === 'artificer') mcCasterLevel += Math.ceil(lvl/2);
+      else if(prog === 'third') mcCasterLevel += Math.floor(lvl/3);
+      else if(prog === 'pact') pactLevel += lvl;
+    });
+    const slotMax = mcCasterLevel>0 ? MC_SLOT_TABLE[Math.min(mcCasterLevel,20)] : null;
+    const pactSlots = pactLevel>0 ? PACT_TABLE[Math.min(pactLevel,20)] : null;
+
+    function pips(available, max){
+      let out = '';
+      for(let i=0;i<max;i++) out += `<span class="pip ${i<available?'filled':'spent'}"></span>`;
+      return out;
+    }
+    let slotsHtml = '';
+    if(slotMax || pactSlots){
+      const rows = [];
+      if(slotMax){
+        for(let lvl=1; lvl<=9; lvl++){
+          const max = slotMax[lvl-1];
+          if(!max) continue;
+          const remaining = (sys.spells && sys.spells['spell'+lvl] && sys.spells['spell'+lvl].value) || 0;
+          rows.push(`<div class="slot-row"><span class="slot-label">Level ${lvl}</span><span class="pip-row">${pips(remaining, max)}</span><span class="slot-count">${remaining} / ${max}</span></div>`);
+        }
+      }
+      if(pactSlots){
+        const [max, slotLvl] = pactSlots;
+        const remaining = (sys.spells && sys.spells.pact && sys.spells.pact.value) || 0;
+        rows.push(`<div class="slot-row"><span class="slot-label">Pact (Lvl ${slotLvl})</span><span class="pip-row">${pips(remaining, max)}</span><span class="slot-count">${remaining} / ${max}</span></div>`);
+      }
+      slotsHtml = `<div class="section"><h2>Spell Slots</h2><div class="slot-grid">${rows.join('')}</div></div>`;
+    }
+
+    const ACTIVATION_NAMES = {action:'Action',bonus:'Bonus Action',reaction:'Reaction',minute:'Minute(s)',hour:'Hour(s)',day:'Day(s)',special:'Special',legendary:'Legendary'};
+    const PROP_NAMES = {vocal:'V',somatic:'S',material:'M',ritual:'Ritual',concentration:'Concentration'};
+    function spellMeta(sp){
+      const s = sp.system || {};
+      const bits = [];
+      if(s.activation && s.activation.value){
+        bits.push(`${s.activation.value} ${ACTIVATION_NAMES[s.activation.type]||s.activation.type||''}`.trim());
+      } else if(s.activation && s.activation.type){
+        bits.push(ACTIVATION_NAMES[s.activation.type]||s.activation.type);
+      }
+      if(s.range && (s.range.value || s.range.units)){
+        bits.push(`${s.range.value||''} ${s.range.units==='self'?'Self':(s.range.units||'')}`.trim());
+      }
+      if(s.duration && (s.duration.value || s.duration.units)){
+        bits.push(`${s.duration.value||''} ${s.duration.units||''}`.trim());
+      }
+      return bits.filter(Boolean);
+    }
+    function spellComponents(sp){
+      const props = (sp.system && sp.system.properties) || [];
+      const comps = props.filter(p=>['vocal','somatic','material'].includes(p)).map(p=>PROP_NAMES[p]);
+      const tags = [];
+      if(comps.length) tags.push(comps.join(''));
+      if(props.includes('ritual')) tags.push('Ritual');
+      if(props.includes('concentration')) tags.push('Concentration');
+      return tags;
+    }
+    const spells = items.filter(i=>i.type==='spell');
+    const byLevel = {};
+    spells.forEach(sp=>{
+      const lvl = (sp.system && sp.system.level) || 0;
+      (byLevel[lvl] = byLevel[lvl]||[]).push(sp);
+    });
+    const spellLevels = Object.keys(byLevel).map(Number).sort((a,b)=>a-b);
+    const spellsHtml = spellLevels.length ? spellLevels.map(lvl=>{
+      const label = lvl===0 ? 'Cantrips' : `Level ${lvl}`;
+      const rows = byLevel[lvl].sort((a,b)=>a.name.localeCompare(b.name)).map(sp=>{
+        const prep = sp.system.preparation || {};
+        const isPrepared = prep.prepared || prep.mode==='always' || prep.mode==='atwill' || prep.mode==='innate';
+        const school = SCHOOL_NAMES[sp.system.school] || sp.system.school || '';
+        const meta = spellMeta(sp);
+        const comps = spellComponents(sp);
+        const desc = sp.system.description && sp.system.description.value;
+        return `<details class="feat spell-card ${isPrepared?'prepared':''}">
+          <summary>
+            <span class="item-summary-main"><span class="prep-dot"></span>${esc(sp.name)} <span class="school">${school}</span></span>
+            <span class="item-summary-meta">${meta.map(m=>`<span>${esc(m)}</span>`).join('')}${comps.map(c=>`<span class="tag">${esc(c)}</span>`).join('')}</span>
+          </summary>
+          <div class="feat-body">${enrichText(stripHtml(desc), enrichCtx) || '<p class="empty-note">No description.</p>'}</div>
+        </details>`;
+      }).join('');
+      return `<div class="spell-level"><h3>${label}</h3><div class="feat-list">${rows}</div></div>`;
+    }).join('') : '<div class="empty-note">No spells found.</div>';
+
+    // ---- Features (feats) ----
+    const feats = items.filter(i=>i.type==='feat');
+    const featsHtml = feats.length ? `<div class="feat-list">${feats.map(f=>{
+      const desc = f.system && f.system.description && f.system.description.value;
+      return `<details class="feat">
+        <summary><span><img class="icon" src="${esc(f.img||'')}" onerror="this.style.display='none'">${esc(f.name)}</span></summary>
+        <div class="feat-body">${enrichText(stripHtml(desc), enrichCtx) || '<p class="empty-note">No description.</p>'}</div>
+      </details>`;
+    }).join('')}</div>` : '<div class="empty-note">No features found.</div>';
+
+    // ---- Bio ----
+    const bio = details.biography && details.biography.value;
+
+    function capitalize(s){ return typeof s === 'string' && s.length ? s.charAt(0).toUpperCase()+s.slice(1) : s; }
+
+    const html = `
+      <div class="header-card">
+        <img class="portrait" src="${esc(actor.img||'')}" onerror="this.style.display='none'">
+        <div class="header-text">
+          <h1 class="display">${esc(actor.name || 'Unnamed')}</h1>
+          <div class="sub">${esc(raceItem? raceItem.name : '')} ${classLine ? '· '+esc(classLine) : ''} ${bgItem? '· '+esc(bgItem.name):''}</div>
+          <div class="header-tags">
+            <span class="tag">Level ${totalLevel}</span>
+            <span class="tag">Prof. Bonus ${fmtMod(prof)}</span>
+            ${traits.size ? `<span class="tag">${esc(capitalize(traits.size))}</span>`:''}
+            ${details.alignment ? `<span class="tag">${esc(details.alignment)}</span>`:''}
+          </div>
+        </div>
+      </div>
+
+      <div class="stat-row">
+        <div class="stat-box"><div class="val">${ac}</div><div class="lbl">Armor Class</div></div>
+        <div class="stat-box"><div class="val">${hp.value!=null?hp.value:'—'}${hpMaxLabel!=null?(' / '+hpMaxLabel):''}</div><div class="lbl">Hit Points</div></div>
+        <div class="stat-box roll-target" data-roll-mod="${initAbilityMod}" data-roll-extra="${esc(initBonusResolved)}" data-roll-label="Initiative"><div class="val">${fmtMod(init)}</div><div class="lbl">Initiative</div></div>
+        <div class="stat-box"><div class="val">${speed}</div><div class="lbl">Speed</div></div>
+        <div class="stat-box"><div class="val">${attrs.inspiration?'Yes':'No'}</div><div class="lbl">Inspiration</div></div>
+      </div>
+
+      <div class="tabbar" role="tablist">
+        <button class="tabbtn active" data-tab="tab1">Abilities &amp; Traits</button>
+        <button class="tabbtn" data-tab="tab2">Features</button>
+        <button class="tabbtn" data-tab="tab3">Spells</button>
+        <button class="tabbtn" data-tab="tab4">Inventory</button>
+        <button class="tabbtn" data-tab="tab5">Biography</button>
+      </div>
+
+      <div class="tabpanel active" id="tab1">
+        <div class="section">
+          <h2>Ability Scores</h2>
+          <div class="abilities">${abilitiesHtml}</div>
+        </div>
+
+        <div class="section">
+          <h2>Skills</h2>
+          <div class="skill-grid">${skillsHtml}</div>
+        </div>
+
+        <div class="section">
+          <h2>Traits &amp; Senses</h2>
+          ${traitKV('Languages', langs, langCustom)}
+          ${senseList.length? traitKV('Senses', senseList): ''}
+          ${traitKV('Resistances', resist)}
+          ${traitKV('Immunities', immune)}
+          ${traitKV('Vulnerabilities', vuln)}
+          ${traitKV('Condition Immunities', condImmune)}
+          ${(!langs.length && !senseList.length && !resist.length && !immune.length && !vuln.length && !condImmune.length) ? '<div class="empty-note">No notable traits recorded.</div>' : ''}
+        </div>
+      </div>
+
+      <div class="tabpanel" id="tab2">
+        <div class="section">
+          <h2>Features</h2>
+          ${featsHtml}
+        </div>
+      </div>
+
+      <div class="tabpanel" id="tab3">
+        ${slotsHtml}
+        <div class="section">
+          <h2>Spells</h2>
+          ${spellsHtml}
+        </div>
+      </div>
+
+      <div class="tabpanel" id="tab4">
+        <div class="section">
+          <h2>Inventory</h2>
+          <div class="subtabbar" role="tablist">
+            <button class="subtabbtn active" data-subtab="sub1">Weapons &amp; Tools</button>
+            <button class="subtabbtn" data-subtab="sub2">Equipment &amp; Containers</button>
+            <button class="subtabbtn" data-subtab="sub3">Consumables</button>
+            <button class="subtabbtn" data-subtab="sub4">Loot &amp; Currency</button>
+          </div>
+          <div class="subtabpanel active" id="sub1">${weaponsToolsHtml}</div>
+          <div class="subtabpanel" id="sub2">${equipContainersHtml}</div>
+          <div class="subtabpanel" id="sub3">${consumablesHtml}</div>
+          <div class="subtabpanel" id="sub4">${lootCurrencyHtml}</div>
+        </div>
+      </div>
+
+      <div class="tabpanel" id="tab5">
+        ${bio ? `<div class="section"><h2>Biography</h2><div class="bio-text">${enrichText(stripHtml(bio), enrichCtx)}</div></div>` : '<div class="section"><h2>Biography</h2><div class="empty-note">No biography recorded.</div></div>'}
+      </div>
+    `;
+
+    document.getElementById('sheetContent').innerHTML = html;
+    loader.style.display = 'none';
+    topbar.style.display = 'flex';
+    sheet.style.display = 'block';
+
+    const tabBtns = document.querySelectorAll('.tabbtn');
+    tabBtns.forEach(btn=>{
+      btn.addEventListener('click', ()=>{
+        tabBtns.forEach(b=>b.classList.remove('active'));
+        document.querySelectorAll('.tabpanel').forEach(p=>p.classList.remove('active'));
+        btn.classList.add('active');
+        document.getElementById(btn.dataset.tab).classList.add('active');
+      });
+    });
+
+    const subtabBtns = document.querySelectorAll('.subtabbtn');
+    subtabBtns.forEach(btn=>{
+      btn.addEventListener('click', ()=>{
+        subtabBtns.forEach(b=>b.classList.remove('active'));
+        document.querySelectorAll('.subtabpanel').forEach(p=>p.classList.remove('active'));
+        btn.classList.add('active');
+        document.getElementById(btn.dataset.subtab).classList.add('active');
+      });
+    });
+  }
+})();
+</script>
+</body>
+</html>

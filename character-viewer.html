@@ -16,6 +16,8 @@
     --verdigris:#4a6b5e;
     --gold:#a9832e;
     --muted:#71624a;
+    --innate:#6a4c93;
+    --steel:#3563a6;
     --shadow: 0 2px 10px rgba(28,23,18,.15);
   }
   *{box-sizing:border-box;}
@@ -211,8 +213,56 @@
   }
   .spell-card .school{ color:var(--muted); font-size:12px; font-weight:normal; margin-left:6px; }
   .spell-card .prep-dot{ width:8px;height:8px;border-radius:50%; display:inline-block; margin-right:8px; background:#c9bfa5;}
-  .spell-card.prepared .prep-dot{ background:var(--seal); }
-  .spell-card.prepared > summary .item-summary-main{ font-weight:bold; }
+  .prep-dot.cat-always{ background:var(--gold); }
+  .prep-dot.cat-prepared{ background:var(--seal); }
+  .prep-dot.cat-atwill{ background:var(--verdigris); }
+  .prep-dot.cat-innate{ background:var(--innate); }
+  .prep-dot.cat-none{ background:#c9bfa5; }
+  .spell-card.cat-always > summary .item-summary-main,
+  .spell-card.cat-prepared > summary .item-summary-main,
+  .spell-card.cat-atwill > summary .item-summary-main,
+  .spell-card.cat-innate > summary .item-summary-main{ font-weight:bold; }
+
+  .cat-chip{
+    font-size:10.5px; text-transform:uppercase; letter-spacing:.04em;
+    padding:2px 8px; border-radius:9px; font-weight:bold;
+    border:1px solid transparent;
+  }
+  .cat-chip.cat-always{ background:rgba(169,131,46,.16); color:var(--gold); border-color:rgba(169,131,46,.4); }
+  .cat-chip.cat-prepared{ background:rgba(138,46,32,.12); color:var(--seal); border-color:rgba(138,46,32,.35); }
+  .cat-chip.cat-atwill{ background:rgba(74,107,94,.14); color:var(--verdigris); border-color:rgba(74,107,94,.4); }
+  .cat-chip.cat-innate{ background:rgba(106,76,147,.14); color:var(--innate); border-color:rgba(106,76,147,.4); }
+  .cat-chip.cat-none{ background:rgba(113,98,74,.1); color:var(--muted); border-color:rgba(113,98,74,.3); font-weight:normal; }
+
+  .cat-toggle.cat-always{ background:var(--gold); color:#fffaf0; border-color:var(--gold); }
+  .cat-toggle.cat-prepared{ background:var(--seal); color:#fdf3e7; border-color:var(--seal); }
+  .cat-toggle.cat-atwill{ background:var(--verdigris); color:#f2f7f4; border-color:var(--verdigris); }
+  .cat-toggle.cat-innate{ background:var(--innate); color:#f4eefa; border-color:var(--innate); }
+  .cat-toggle.cat-none{ background:var(--muted); color:#f7f1e3; border-color:var(--muted); font-weight:bold; }
+  .cat-toggle{ padding:6px 14px; }
+
+  .comp-legend{ margin-top:-4px; }
+  .tri-toggle{
+    cursor:pointer; font-family:inherit; -webkit-appearance:none; appearance:none;
+    outline:none; box-shadow:none; transition:.15s opacity, .15s transform, .15s background, .15s color;
+    padding:5px 12px; border-radius:14px; font-size:11.5px; text-transform:uppercase;
+    letter-spacing:.04em; font-weight:bold;
+    background:transparent; color:var(--steel); border:1.5px solid var(--steel);
+  }
+  .tri-toggle:hover{ transform:translateY(-1px); }
+  .tri-toggle.state-demand{ background:var(--steel); color:#eef4fb; }
+  .tri-toggle.state-reject{ background:var(--seal); color:#fdf3e7; border-color:var(--seal); }
+  .tri-toggle.state-demand::before{ content:"+ "; }
+  .tri-toggle.state-reject::before{ content:"\2212 "; }
+
+  .cat-legend{ display:flex; flex-wrap:wrap; gap:8px 10px; margin-bottom:16px; }
+  .cat-toggle{
+    cursor:pointer; font-family:inherit; -webkit-appearance:none; appearance:none;
+    outline:none; box-shadow:none; transition:.15s opacity, .15s transform;
+  }
+  .cat-toggle:hover{ transform:translateY(-1px); }
+  .cat-toggle:not(.active){ opacity:.35; }
+  .spell-level[data-all-hidden] > h3{ opacity:.4; }
 
   .slot-grid{ display:flex; flex-direction:column; gap:8px; }
   .slot-row{ display:flex; align-items:center; gap:14px; }
@@ -296,7 +346,7 @@
     cursor:pointer; padding:9px 12px; font-size:14.5px; list-style:none; display:flex; justify-content:space-between;
   }
   details.feat > summary::-webkit-details-marker{ display:none; }
-  details.feat > summary::after{ content:"+"; color:var(--gold); font-weight:bold; }
+  details.feat > summary::after{ content:"+"; color:var(--gold); font-weight:bold; margin-left:10px; }
   details.feat[open] > summary::after{ content:"–"; }
   .feat-body{ padding:0 14px 14px; font-size:13.5px; color:#3a3125; line-height:1.5; }
   .feat-body p{ margin:0 0 8px; }
@@ -305,6 +355,7 @@
   .item-summary-main{ display:flex; align-items:center; gap:8px; flex:1 1 auto; }
   .item-summary-meta{ display:flex; gap:10px; font-size:12px; color:var(--muted); align-items:center; flex:0 0 auto; }
   .item-summary-meta span{ white-space:nowrap; }
+  .feat-req{ font-size:11px; color:var(--muted); font-style:italic; font-weight:normal; }
   .tag.rarity-uncommon{ border-color:var(--verdigris); color:var(--verdigris); }
   .tag.rarity-rare{ border-color:#3563a6; color:#3563a6; }
   .tag.rarity-veryRare, .tag.rarity-very-rare{ border-color:#7a3ba6; color:#7a3ba6; }
@@ -595,6 +646,59 @@
     rollToast.classList.remove('show');
     clearTimeout(rollHideTimer);
   });
+
+  // ---------- Spell category / component filter (legend toggles) ----------
+  function applySpellFilters(){
+    const activeCats = new Set(
+      [...document.querySelectorAll('.cat-toggle.active')].map(b => b.getAttribute('data-cat'))
+    );
+    const triStates = {};
+    document.querySelectorAll('.tri-toggle').forEach(b=>{
+      triStates[b.getAttribute('data-prop')] = b.getAttribute('data-state') || 'neutral';
+    });
+    function passesTri(prop, hasIt){
+      const state = triStates[prop] || 'neutral';
+      if(state === 'demand') return hasIt;
+      if(state === 'reject') return !hasIt;
+      return true;
+    }
+
+    document.querySelectorAll('.spell-card').forEach(card=>{
+      const cat = card.getAttribute('data-cat');
+      let visible = activeCats.has(cat);
+      if(visible) visible = passesTri('v', card.getAttribute('data-has-v') === '1');
+      if(visible) visible = passesTri('s', card.getAttribute('data-has-s') === '1');
+      if(visible) visible = passesTri('m', card.getAttribute('data-has-m') === '1');
+      if(visible) visible = passesTri('ritual', card.getAttribute('data-ritual') === '1');
+      if(visible) visible = passesTri('concentration', card.getAttribute('data-concentration') === '1');
+      card.style.display = visible ? '' : 'none';
+    });
+    document.querySelectorAll('[data-spell-level]').forEach(levelBlock=>{
+      const anyVisible = [...levelBlock.querySelectorAll('.spell-card')].some(c => c.style.display !== 'none');
+      levelBlock.toggleAttribute('data-all-hidden', !anyVisible);
+      const list = levelBlock.querySelector('.feat-list');
+      if(list) list.style.display = anyVisible ? '' : 'none';
+    });
+  }
+
+  const TRI_STATE_ORDER = ['neutral', 'demand', 'reject'];
+  document.addEventListener('click', (e)=>{
+    const catToggle = e.target.closest('.cat-toggle');
+    if(catToggle){
+      catToggle.classList.toggle('active');
+      applySpellFilters();
+      return;
+    }
+    const triToggle = e.target.closest('.tri-toggle');
+    if(triToggle){
+      const current = triToggle.getAttribute('data-state') || 'neutral';
+      const next = TRI_STATE_ORDER[(TRI_STATE_ORDER.indexOf(current) + 1) % TRI_STATE_ORDER.length];
+      triToggle.setAttribute('data-state', next);
+      triToggle.classList.remove('state-neutral', 'state-demand', 'state-reject');
+      triToggle.classList.add('state-' + next);
+      applySpellFilters();
+    }
+  });
   function stripHtml(html){
     if(!html) return '';
     // remove script/style tags defensively; otherwise pass through basic formatting tags
@@ -709,6 +813,30 @@
       const val = safeEvalWithFunctions(resolved);
       if(val !== null) return String(Math.round(val));
       return `<span class="dice-inert" title="Formula could not be resolved: ${esc(raw)}">${esc(raw)}</span>`;
+    });
+    // @creature[Name|Source|Label], @action[Name|Source], @variantrule[Name|Source], @item[Name|Source|Label],
+    // @spell[Name] -> named rulebook references. Source/Label are optional and may be empty ("Name||Label").
+    const NAMED_REF_KIND = {creature:'Monster', action:'Action', variantrule:'Variant Rule', item:'Item', spell:'Spell'};
+    out = out.replace(/@(creature|action|variantrule|item|spell)\[([^\]]+)\]/gi, (m, tag, inner)=>{
+      const parts = inner.split('|');
+      const name = (parts[0] || '').trim();
+      const source = (parts[1] || '').trim();
+      const displayOverride = (parts[2] || '').trim();
+      const label = displayOverride || name;
+      const kind = NAMED_REF_KIND[tag.toLowerCase()] || capitalizeWords(tag);
+      const tooltip = source ? `${kind} • ${source.toUpperCase()}` : kind;
+      return `<span class="ref-chip" title="${esc(tooltip)}">${esc(label)}</span>`;
+    });
+    // @UUID[Compendium....Item.xxxx] / @Embed[Compendium....JournalEntryPage.xxxx caption=false]
+    // -> points at a specific compendium document; not resolvable without that compendium, so show
+    // an inert badge naming the document type rather than a broken link or a guessed name.
+    const DOC_TYPE_LABELS = {Item:'Item', Actor:'Creature/NPC', JournalEntry:'Journal Entry', JournalEntryPage:'Journal Entry', RollTable:'Roll Table'};
+    out = out.replace(/@(UUID|Embed)\[([^\]]+)\]/gi, (m, tag, inner)=>{
+      const firstToken = inner.trim().split(/\s+/)[0];
+      const pathParts = firstToken.split('.');
+      const docType = pathParts.length >= 2 ? pathParts[pathParts.length-2] : '';
+      const label = DOC_TYPE_LABELS[docType] || docType || 'Compendium Reference';
+      return `<span class="dice-inert" title="Linked compendium content — not included in this character export">${esc(label)}</span>`;
     });
     // &Reference[...] (may appear HTML-escaped as &amp;Reference[...]) -> styled glossary chip.
     // Handles: [key]{Label}, [key], [key apply=false], [type=value], [type=value]{Label}
@@ -852,6 +980,19 @@
     const condImmune = (traits.ci && traits.ci.value || []).map(capitalize);
     const senses = attrs.senses || {};
     const senseList = Object.entries(senses.ranges||{}).filter(([,v])=>v>0).map(([k,v])=>`${capitalize(k)} ${v} ${senses.units||'ft'}`);
+
+    const WEAPON_PROF_LABELS = {sim:'Simple Weapons', mar:'Martial Weapons'};
+    const ARMOR_PROF_LABELS = {lgt:'Light Armor', med:'Medium Armor', hvy:'Heavy Armor', shl:'Shields'};
+    function formatProfList(values, labelMap){
+      return (values||[]).map(v => labelMap[v] || capitalize(String(v).replace(/[-_]/g,' ')));
+    }
+    const weaponProf = traits.weaponProf || {};
+    const armorProf = traits.armorProf || {};
+    const weaponProfList = formatProfList(weaponProf.value, WEAPON_PROF_LABELS);
+    const weaponProfCustom = weaponProf.custom;
+    const weaponMastery = formatProfList(weaponProf.mastery && weaponProf.mastery.value, {});
+    const armorProfList = formatProfList(armorProf.value, ARMOR_PROF_LABELS);
+    const armorProfCustom = armorProf.custom;
 
     function traitKV(label, arr, custom){
       const all = arr.slice();
@@ -1008,6 +1149,42 @@
 
     const ACTIVATION_NAMES = {action:'Action',bonus:'Bonus Action',reaction:'Reaction',minute:'Minute(s)',hour:'Hour(s)',day:'Day(s)',special:'Special',legendary:'Legendary'};
     const PROP_NAMES = {vocal:'V',somatic:'S',material:'M',ritual:'Ritual',concentration:'Concentration'};
+    const RECOVERY_LABELS = {lr:'Long Rest', sr:'Short Rest', day:'Day', dawn:'Dawn', charges:'Charges'};
+    const SPELL_CATEGORY_META = {
+      atwill:   {label:'At Will',          cls:'cat-atwill'},
+      innate:   {label:'Innate',           cls:'cat-innate'},
+      always:   {label:'Always Prepared',  cls:'cat-always'},
+      prepared: {label:'Prepared',         cls:'cat-prepared'},
+      none:     {label:'Not Prepared',     cls:'cat-none'}
+    };
+    function spellCategory(sp){
+      const s = sp.system || {};
+      if(s.method === 'atwill') return 'atwill';
+      if(s.method === 'innate') return 'innate';
+      if(s.method === 'spell' || s.method == null){
+        if(s.prepared === 2) return 'always';
+        if(s.prepared === 1) return 'prepared';
+        // fall back to the older preparation.mode/prepared schema, if present
+        const prep = s.preparation || {};
+        if(prep.mode === 'atwill') return 'atwill';
+        if(prep.mode === 'innate') return 'innate';
+        if(prep.mode === 'always') return 'always';
+        if(prep.prepared) return 'prepared';
+        return 'none';
+      }
+      return 'none';
+    }
+    function spellUses(sp){
+      const u = sp.system && sp.system.uses;
+      if(!u) return null;
+      const max = parseInt(u.max, 10);
+      if(!max) return null;
+      const spent = u.spent || 0;
+      const remaining = Math.max(0, max - spent);
+      const recovery = (u.recovery && u.recovery[0]) || {};
+      const periodLabel = recovery.period ? (RECOVERY_LABELS[recovery.period] || capitalizeWords(recovery.period)) : '';
+      return `${remaining}/${max} use${max===1?'':'s'}${periodLabel ? ' per '+periodLabel : ''}`;
+    }
     function spellMeta(sp){
       const s = sp.system || {};
       const bits = [];
@@ -1033,6 +1210,8 @@
       if(props.includes('concentration')) tags.push('Concentration');
       return tags;
     }
+    function spellIsRitual(sp){ return ((sp.system && sp.system.properties)||[]).includes('ritual'); }
+    function spellIsConcentration(sp){ return ((sp.system && sp.system.properties)||[]).includes('concentration'); }
     const spells = items.filter(i=>i.type==='spell');
     const byLevel = {};
     spells.forEach(sp=>{
@@ -1040,35 +1219,89 @@
       (byLevel[lvl] = byLevel[lvl]||[]).push(sp);
     });
     const spellLevels = Object.keys(byLevel).map(Number).sort((a,b)=>a-b);
-    const spellsHtml = spellLevels.length ? spellLevels.map(lvl=>{
+    const spellCategoryLegend = `<div class="cat-legend">${Object.keys(SPELL_CATEGORY_META).map(k=>{
+      const meta = SPELL_CATEGORY_META[k];
+      return `<button type="button" class="cat-chip cat-toggle active ${meta.cls}" data-cat="${k}">${meta.label}</button>`;
+    }).join('')}</div>`;
+    const TRI_PROPS = [
+      {key:'v', label:'V'}, {key:'s', label:'S'}, {key:'m', label:'M'},
+      {key:'ritual', label:'Ritual'}, {key:'concentration', label:'Concentration'}
+    ];
+    const componentLegend = `<div class="cat-legend comp-legend">${
+      TRI_PROPS.map(p => `<button type="button" class="tri-toggle state-neutral" data-prop="${p.key}" data-state="neutral">${p.label}</button>`).join('')
+    }</div>`;
+    const spellsHtml = spellLevels.length ? spellCategoryLegend + componentLegend + spellLevels.map(lvl=>{
       const label = lvl===0 ? 'Cantrips' : `Level ${lvl}`;
       const rows = byLevel[lvl].sort((a,b)=>a.name.localeCompare(b.name)).map(sp=>{
-        const prep = sp.system.preparation || {};
-        const isPrepared = prep.prepared || prep.mode==='always' || prep.mode==='atwill' || prep.mode==='innate';
+        const category = spellCategory(sp);
+        const catMeta = SPELL_CATEGORY_META[category];
         const school = SCHOOL_NAMES[sp.system.school] || sp.system.school || '';
         const meta = spellMeta(sp);
         const comps = spellComponents(sp);
+        const uses = spellUses(sp);
+        const props = (sp.system && sp.system.properties) || [];
+        const hasV = props.includes('vocal');
+        const hasS = props.includes('somatic');
+        const hasM = props.includes('material');
+        const isRitual = spellIsRitual(sp);
+        const isConcentration = spellIsConcentration(sp);
         const desc = sp.system.description && sp.system.description.value;
-        return `<details class="feat spell-card ${isPrepared?'prepared':''}">
+        return `<details class="feat spell-card ${catMeta.cls}" data-cat="${category}" data-has-v="${hasV?1:0}" data-has-s="${hasS?1:0}" data-has-m="${hasM?1:0}" data-ritual="${isRitual?1:0}" data-concentration="${isConcentration?1:0}">
           <summary>
-            <span class="item-summary-main"><span class="prep-dot"></span>${esc(sp.name)} <span class="school">${school}</span></span>
-            <span class="item-summary-meta">${meta.map(m=>`<span>${esc(m)}</span>`).join('')}${comps.map(c=>`<span class="tag">${esc(c)}</span>`).join('')}</span>
+            <span class="item-summary-main"><span class="prep-dot ${catMeta.cls}"></span>${esc(sp.name)} <span class="school">${school}</span></span>
+            <span class="item-summary-meta">${category!=='none'?`<span class="cat-chip ${catMeta.cls}">${catMeta.label}</span>`:''}${uses?`<span>${esc(uses)}</span>`:''}${meta.map(m=>`<span>${esc(m)}</span>`).join('')}${comps.map(c=>`<span class="tag">${esc(c)}</span>`).join('')}</span>
           </summary>
           <div class="feat-body">${enrichText(stripHtml(desc), enrichCtx) || '<p class="empty-note">No description.</p>'}</div>
         </details>`;
       }).join('');
-      return `<div class="spell-level"><h3>${label}</h3><div class="feat-list">${rows}</div></div>`;
+      return `<div class="spell-level" data-spell-level><h3>${label}</h3><div class="feat-list">${rows}</div></div>`;
     }).join('') : '<div class="empty-note">No spells found.</div>';
 
     // ---- Features (feats) ----
+    const FEAT_CATEGORY_LABELS = {class:'Class Features', race:'Species Traits', background:'Background Feature', feat:'Feats', monster:'Monster Features'};
+    const FEAT_CATEGORY_ORDER = ['class','race','background','feat','monster'];
     const feats = items.filter(i=>i.type==='feat');
-    const featsHtml = feats.length ? `<div class="feat-list">${feats.map(f=>{
+    function featCategoryKey(f){
+      return (f.system && f.system.type && f.system.type.value) || 'other';
+    }
+    function featCard(f){
       const desc = f.system && f.system.description && f.system.description.value;
+      const requirements = f.system && f.system.requirements;
       return `<details class="feat">
-        <summary><span><img class="icon" src="${esc(f.img||'')}" onerror="this.style.display='none'">${esc(f.name)}</span></summary>
+        <summary><span class="item-summary-main"><img class="icon" src="${esc(f.img||'')}" onerror="this.style.display='none'">${esc(f.name)}${requirements?`<span class="feat-req">${esc(requirements)}</span>`:''}</span></summary>
         <div class="feat-body">${enrichText(stripHtml(desc), enrichCtx) || '<p class="empty-note">No description.</p>'}</div>
       </details>`;
-    }).join('')}</div>` : '<div class="empty-note">No features found.</div>';
+    }
+    let featsHtml;
+    if(feats.length){
+      const featGroups = {};
+      feats.forEach(f=>{
+        const key = featCategoryKey(f);
+        (featGroups[key] = featGroups[key] || []).push(f);
+      });
+      const orderedKeys = [
+        ...FEAT_CATEGORY_ORDER.filter(k => featGroups[k]),
+        ...Object.keys(featGroups).filter(k => !FEAT_CATEGORY_ORDER.includes(k)).sort()
+      ];
+      if(orderedKeys.length <= 1){
+        // Only one category present: no need for subtabs, just show the list.
+        featsHtml = `<div class="feat-list">${feats.map(featCard).join('')}</div>`;
+      } else {
+        const buttons = orderedKeys.map((key, i)=>{
+          const label = FEAT_CATEGORY_LABELS[key] || capitalize(key);
+          return `<button class="subtabbtn${i===0?' active':''}" data-subtab="featsub-${key}">${esc(label)}</button>`;
+        }).join('');
+        const panels = orderedKeys.map((key, i)=>{
+          return `<div class="subtabpanel${i===0?' active':''}" id="featsub-${key}"><div class="feat-list">${featGroups[key].map(featCard).join('')}</div></div>`;
+        }).join('');
+        featsHtml = `<div class="subtab-group">
+          <div class="subtabbar" role="tablist">${buttons}</div>
+          ${panels}
+        </div>`;
+      }
+    } else {
+      featsHtml = '<div class="empty-note">No features found.</div>';
+    }
 
     // ---- Bio ----
     const bio = details.biography && details.biography.value;
@@ -1125,7 +1358,10 @@
           ${traitKV('Immunities', immune)}
           ${traitKV('Vulnerabilities', vuln)}
           ${traitKV('Condition Immunities', condImmune)}
-          ${(!langs.length && !senseList.length && !resist.length && !immune.length && !vuln.length && !condImmune.length) ? '<div class="empty-note">No notable traits recorded.</div>' : ''}
+          ${traitKV('Weapon Proficiencies', weaponProfList, weaponProfCustom)}
+          ${weaponMastery.length ? traitKV('Weapon Mastery', weaponMastery) : ''}
+          ${traitKV('Armor Proficiencies', armorProfList, armorProfCustom)}
+          ${(!langs.length && !senseList.length && !resist.length && !immune.length && !vuln.length && !condImmune.length && !weaponProfList.length && !armorProfList.length) ? '<div class="empty-note">No notable traits recorded.</div>' : ''}
         </div>
       </div>
 
@@ -1147,16 +1383,18 @@
       <div class="tabpanel" id="tab4">
         <div class="section">
           <h2>Inventory</h2>
-          <div class="subtabbar" role="tablist">
-            <button class="subtabbtn active" data-subtab="sub1">Weapons &amp; Tools</button>
-            <button class="subtabbtn" data-subtab="sub2">Equipment &amp; Containers</button>
-            <button class="subtabbtn" data-subtab="sub3">Consumables</button>
-            <button class="subtabbtn" data-subtab="sub4">Loot &amp; Currency</button>
+          <div class="subtab-group">
+            <div class="subtabbar" role="tablist">
+              <button class="subtabbtn active" data-subtab="invsub1">Weapons &amp; Tools</button>
+              <button class="subtabbtn" data-subtab="invsub2">Equipment &amp; Containers</button>
+              <button class="subtabbtn" data-subtab="invsub3">Consumables</button>
+              <button class="subtabbtn" data-subtab="invsub4">Loot &amp; Currency</button>
+            </div>
+            <div class="subtabpanel active" id="invsub1">${weaponsToolsHtml}</div>
+            <div class="subtabpanel" id="invsub2">${equipContainersHtml}</div>
+            <div class="subtabpanel" id="invsub3">${consumablesHtml}</div>
+            <div class="subtabpanel" id="invsub4">${lootCurrencyHtml}</div>
           </div>
-          <div class="subtabpanel active" id="sub1">${weaponsToolsHtml}</div>
-          <div class="subtabpanel" id="sub2">${equipContainersHtml}</div>
-          <div class="subtabpanel" id="sub3">${consumablesHtml}</div>
-          <div class="subtabpanel" id="sub4">${lootCurrencyHtml}</div>
         </div>
       </div>
 
@@ -1183,8 +1421,9 @@
     const subtabBtns = document.querySelectorAll('.subtabbtn');
     subtabBtns.forEach(btn=>{
       btn.addEventListener('click', ()=>{
-        subtabBtns.forEach(b=>b.classList.remove('active'));
-        document.querySelectorAll('.subtabpanel').forEach(p=>p.classList.remove('active'));
+        const group = btn.closest('.subtab-group') || document;
+        group.querySelectorAll('.subtabbtn').forEach(b=>b.classList.remove('active'));
+        group.querySelectorAll('.subtabpanel').forEach(p=>p.classList.remove('active'));
         btn.classList.add('active');
         document.getElementById(btn.dataset.subtab).classList.add('active');
       });

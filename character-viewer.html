@@ -158,6 +158,17 @@
     display:flex; align-items:center; gap:10px;
   }
   .section h2::after{ content:""; flex:1; height:1px; }
+  .attune-counter{
+    order:2; flex:none; font-size:11px; letter-spacing:.04em; text-transform:none;
+    font-weight:bold; color:var(--gold); border:1px solid var(--gold);
+    background:rgba(169,131,46,.1); border-radius:12px; padding:3px 10px;
+    cursor:pointer; font-family:inherit; -webkit-appearance:none; appearance:none;
+    outline:none; box-shadow:none; transition:.15s background, .15s color, .15s transform;
+  }
+  .attune-counter:hover{ transform:translateY(-1px); }
+  .attune-counter.attune-over{ color:var(--seal); border-color:var(--seal); background:rgba(138,46,32,.1); }
+  .attune-counter.active{ background:var(--gold); color:#fffaf0; }
+  .attune-counter.active.attune-over{ background:var(--seal); color:#fdf3e7; }
 
   /* abilities */
   .abilities{ display:grid; grid-template-columns:repeat(auto-fit,minmax(90px,1fr)); gap:12px; }
@@ -356,6 +367,8 @@
   .item-summary-meta{ display:flex; gap:10px; font-size:12px; color:var(--muted); align-items:center; flex:0 0 auto; }
   .item-summary-meta span{ white-space:nowrap; }
   .feat-req{ font-size:11px; color:var(--muted); font-style:italic; font-weight:normal; }
+  .tag.tag-built{ border-color:var(--verdigris); color:var(--verdigris); background:rgba(74,107,94,.1); }
+  .tag.tag-unbuilt{ border-color:var(--muted); color:var(--muted); background:rgba(113,98,74,.08); }
   .tag.rarity-uncommon{ border-color:var(--verdigris); color:var(--verdigris); }
   .tag.rarity-rare{ border-color:#3563a6; color:#3563a6; }
   .tag.rarity-veryRare, .tag.rarity-very-rare{ border-color:#7a3ba6; color:#7a3ba6; }
@@ -682,6 +695,12 @@
   }
 
   const TRI_STATE_ORDER = ['neutral', 'demand', 'reject'];
+  function applyAttunementFilter(active){
+    document.querySelectorAll('.item-card').forEach(card=>{
+      if(!active){ card.style.display = ''; return; }
+      card.style.display = (card.getAttribute('data-attuned') === '1') ? '' : 'none';
+    });
+  }
   document.addEventListener('click', (e)=>{
     const catToggle = e.target.closest('.cat-toggle');
     if(catToggle){
@@ -697,6 +716,12 @@
       triToggle.classList.remove('state-neutral', 'state-demand', 'state-reject');
       triToggle.classList.add('state-' + next);
       applySpellFilters();
+      return;
+    }
+    const attuneToggle = e.target.closest('.attune-filter-toggle');
+    if(attuneToggle){
+      attuneToggle.classList.toggle('active');
+      applyAttunementFilter(attuneToggle.classList.contains('active'));
     }
   });
   function stripHtml(html){
@@ -1027,7 +1052,8 @@
         const price = fmtPrice(sysd);
         const desc = sysd.description && sysd.description.value;
         const extra = extraFn ? extraFn(i) : '';
-        return `<details class="feat item-card">
+        const isAttuned = !!(sysd.attunement && sysd.attuned);
+        return `<details class="feat item-card" data-attuned="${isAttuned?1:0}">
           <summary>
             <span class="item-summary-main">
               <img class="icon" src="${esc(i.img||'')}" onerror="this.style.display='none'">${esc(i.name)}
@@ -1046,6 +1072,9 @@
     }
 
     const weapons = items.filter(i=>i.type==='weapon');
+    const attunedCount = items.filter(i => i.system && i.system.attunement && i.system.attuned).length;
+    const attunementMax = (attrs.attunement && attrs.attunement.max) || 3;
+    const attunementCounterBadge = `<button type="button" class="attune-counter attune-filter-toggle${attunedCount>attunementMax?' attune-over':''}" title="Click to show only attuned items">Attuned ${attunedCount}/${attunementMax}</button>`;
     const equipment = items.filter(i=>i.type==='equipment');
     const consumables = items.filter(i=>i.type==='consumable');
     const tools = items.filter(i=>i.type==='tool');
@@ -1174,10 +1203,22 @@
       }
       return 'none';
     }
-    function spellUses(sp){
-      const u = sp.system && sp.system.uses;
+    function itemUses(it, ctx){
+      const u = it.system && it.system.uses;
       if(!u) return null;
-      const max = parseInt(u.max, 10);
+      let max = null;
+      if(typeof u.max === 'number'){
+        max = u.max;
+      } else if(typeof u.max === 'string' && u.max.trim() !== ''){
+        const raw = u.max.trim();
+        if(/^-?\d+$/.test(raw)){
+          max = parseInt(raw, 10);
+        } else {
+          const resolved = resolveFormulaTokens(raw, ctx);
+          const val = safeEvalWithFunctions(resolved);
+          max = val !== null ? Math.round(val) : null;
+        }
+      }
       if(!max) return null;
       const spent = u.spent || 0;
       const remaining = Math.max(0, max - spent);
@@ -1238,7 +1279,7 @@
         const school = SCHOOL_NAMES[sp.system.school] || sp.system.school || '';
         const meta = spellMeta(sp);
         const comps = spellComponents(sp);
-        const uses = spellUses(sp);
+        const uses = itemUses(sp, enrichCtx);
         const props = (sp.system && sp.system.properties) || [];
         const hasV = props.includes('vocal');
         const hasS = props.includes('somatic');
@@ -1267,8 +1308,12 @@
     function featCard(f){
       const desc = f.system && f.system.description && f.system.description.value;
       const requirements = f.system && f.system.requirements;
+      const uses = itemUses(f, enrichCtx);
       return `<details class="feat">
-        <summary><span class="item-summary-main"><img class="icon" src="${esc(f.img||'')}" onerror="this.style.display='none'">${esc(f.name)}${requirements?`<span class="feat-req">${esc(requirements)}</span>`:''}</span></summary>
+        <summary>
+          <span class="item-summary-main"><img class="icon" src="${esc(f.img||'')}" onerror="this.style.display='none'">${esc(f.name)}${requirements?`<span class="feat-req">${esc(requirements)}</span>`:''}</span>
+          ${uses ? `<span class="item-summary-meta"><span>${esc(uses)}</span></span>` : ''}
+        </summary>
         <div class="feat-body">${enrichText(stripHtml(desc), enrichCtx) || '<p class="empty-note">No description.</p>'}</div>
       </details>`;
     }
@@ -1303,6 +1348,50 @@
       featsHtml = '<div class="empty-note">No features found.</div>';
     }
 
+    // ---- Bastion ----
+    const BASTION_SIZE_LABELS = {cramped:'Cramped', roomy:'Roomy', vast:'Vast'};
+    const BASTION_TYPE_LABELS = {basic:'Basic', special:'Special'};
+    const facilities = items.filter(i=>i.type==='facility');
+    const bastionData = sys.bastion || {};
+    const bastionName = bastionData.name;
+    const bastionDesc = bastionData.description;
+    const hasBastionTab = facilities.length > 0 || !!bastionName || !!bastionDesc;
+    function bastionCard(f){
+      const s = f.system || {};
+      const sizeLabel = BASTION_SIZE_LABELS[s.size] || (s.size ? capitalize(s.size) : '');
+      const typeLabel = BASTION_TYPE_LABELS[s.type && s.type.value] || ((s.type && s.type.value) ? capitalize(s.type.value) : '');
+      const built = s.building && s.building.built;
+      const order = s.order ? capitalize(s.order) : '';
+      const defenders = s.defenders || {};
+      const hirelings = s.hirelings || {};
+      const desc = s.description && s.description.value;
+      const metaBits = [];
+      if(typeLabel) metaBits.push(`<span class="tag">${esc(typeLabel)}</span>`);
+      if(sizeLabel) metaBits.push(`<span class="tag">${esc(sizeLabel)}</span>`);
+      if(s.level) metaBits.push(`<span>Lvl ${esc(s.level)}+</span>`);
+      metaBits.push(`<span class="tag ${built?'tag-built':'tag-unbuilt'}">${built?'Built':'Not Built'}</span>`);
+      if(order) metaBits.push(`<span>Order: ${esc(order)}</span>`);
+      if(hirelings.max) metaBits.push(`<span>Hirelings ${(hirelings.value||[]).length}/${hirelings.max}</span>`);
+      if(defenders.max) metaBits.push(`<span>Defenders ${(defenders.value||[]).length}/${defenders.max}</span>`);
+      return `<details class="feat">
+        <summary>
+          <span class="item-summary-main"><img class="icon" src="${esc(f.img||'')}" onerror="this.style.display='none'">${esc(f.name)}</span>
+          <span class="item-summary-meta">${metaBits.join('')}</span>
+        </summary>
+        <div class="feat-body">${enrichText(stripHtml(desc), enrichCtx) || '<p class="empty-note">No description.</p>'}</div>
+      </details>`;
+    }
+    const bastionHtml = hasBastionTab ? `
+      ${(bastionName || bastionDesc) ? `<div class="section">
+        <h2>${bastionName ? esc(capitalize(bastionName)) : 'Bastion'}</h2>
+        ${bastionDesc ? `<div class="bio-text">${enrichText(stripHtml(bastionDesc), enrichCtx)}</div>` : ''}
+      </div>` : ''}
+      <div class="section">
+        <h2>Facilities</h2>
+        ${facilities.length ? `<div class="feat-list">${facilities.map(bastionCard).join('')}</div>` : '<div class="empty-note">No facilities recorded.</div>'}
+      </div>
+    ` : '';
+
     // ---- Bio ----
     const bio = details.biography && details.biography.value;
 
@@ -1336,6 +1425,7 @@
         <button class="tabbtn" data-tab="tab2">Features</button>
         <button class="tabbtn" data-tab="tab3">Spells</button>
         <button class="tabbtn" data-tab="tab4">Inventory</button>
+        ${hasBastionTab ? '<button class="tabbtn" data-tab="tab6">Bastion</button>' : ''}
         <button class="tabbtn" data-tab="tab5">Biography</button>
       </div>
 
@@ -1382,7 +1472,7 @@
 
       <div class="tabpanel" id="tab4">
         <div class="section">
-          <h2>Inventory</h2>
+          <h2>Inventory${attunementCounterBadge}</h2>
           <div class="subtab-group">
             <div class="subtabbar" role="tablist">
               <button class="subtabbtn active" data-subtab="invsub1">Weapons &amp; Tools</button>
@@ -1401,6 +1491,8 @@
       <div class="tabpanel" id="tab5">
         ${bio ? `<div class="section"><h2>Biography</h2><div class="bio-text">${enrichText(stripHtml(bio), enrichCtx)}</div></div>` : '<div class="section"><h2>Biography</h2><div class="empty-note">No biography recorded.</div></div>'}
       </div>
+
+      ${hasBastionTab ? `<div class="tabpanel" id="tab6">${bastionHtml}</div>` : ''}
     `;
 
     document.getElementById('sheetContent').innerHTML = html;

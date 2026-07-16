@@ -1,0 +1,26 @@
+FOUNDRY CHARACTER VIEWER — TODO
+
+[ ] Bastion facility "built" status may be unreliable
+    Some Bastion facilities (e.g. Garden, Greenhouse, Library, Barrack in
+    the Abdi sample file) have system.building.built = false even though
+    they already have an active order (e.g. "harvest") and hirelings
+    assigned, which implies they're actually operational. building.size
+    is also stuck at "cramped" for these while the facility's real size
+    is "roomy". This looks like a data-consistency quirk in the source
+    export (possibly from the D&D Beyond -> Foundry import) rather than
+    a bug in our rendering, since we read building.built as-is.
+    Needs checking against a live Foundry sheet to see whether Foundry's
+    own UI falls back to a different signal (e.g. presence of an active
+    order) to decide "built" status, so we can mirror that instead of
+    trusting building.built blindly.
+
+[ ] @UUID / @Embed compendium references
+    Currently rendered as an inert badge naming just the document type
+    (Item, Creature/NPC, Journal Entry, Roll Table), since the referenced
+    document isn't resolvable without the actual compendium. Consider
+    whether a bundled lookup table for common SRD/PHB compendium IDs
+    would be worth the maintenance cost, or if it's not worth it since
+    coverage would always be partial.
+
+[ ] Multi-character / roster support
+    Currently the viewer handles one character at a time.

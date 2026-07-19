@@ -143,6 +143,7 @@
     text-align:center; padding:14px 8px; border-radius:2px;
   }
   .stat-box .val{ font-size:26px; font-weight:bold; color:var(--seal); }
+  .stat-box .val .temp-hp{ display:block; font-size:13px; color:var(--verdigris); font-weight:bold; }
   .stat-box .lbl{ font-size:11px; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); margin-top:2px;}
   .stat-box.roll-target{ cursor:pointer; transition:.12s background,.12s border-color; }
   .stat-box.roll-target:hover{ background:rgba(169,131,46,.12); border-color:var(--gold); }
@@ -375,6 +376,14 @@
   .tag.rarity-legendary{ border-color:var(--seal); color:var(--seal); }
   .tag.rarity-artifact{ border-color:#b8860b; color:#b8860b; }
   .tag.attune-tag{ border-color:var(--gold); color:var(--gold); font-size:10.5px; }
+  .unidentified-item .item-name-display{ font-style:italic; color:var(--muted); }
+  .identify-btn{
+    font-family:inherit; font-size:12.5px; font-weight:bold; cursor:pointer;
+    padding:6px 14px; border-radius:14px; margin-top:6px;
+    background:var(--gold); color:#fffaf0; border:1px solid var(--gold);
+  }
+  .identify-btn:hover{ background:var(--seal-dark); border-color:var(--seal-dark); }
+  .identified-reveal .reveal-badges{ display:flex; gap:8px; margin-bottom:10px; }
 
   .bio-text{ font-size:14.5px; line-height:1.65; color:#3a3125; }
   .bio-text p{ margin:0 0 10px; }
@@ -722,6 +731,24 @@
     if(attuneToggle){
       attuneToggle.classList.toggle('active');
       applyAttunementFilter(attuneToggle.classList.contains('active'));
+      return;
+    }
+    const identifyBtn = e.target.closest('.identify-btn');
+    if(identifyBtn){
+      e.preventDefault();
+      const card = identifyBtn.closest('.item-card');
+      if(!card) return;
+      const realName = card.getAttribute('data-real-name') || 'this item';
+      card.setAttribute('data-identified', '1');
+      card.classList.remove('unidentified-item');
+      const nameEl = card.querySelector('.item-name-display');
+      if(nameEl) nameEl.textContent = realName;
+      const unidentifiedBody = card.querySelector('.unidentified-body');
+      const reveal = card.querySelector('.identified-reveal');
+      if(unidentifiedBody) unidentifiedBody.style.display = 'none';
+      if(reveal) reveal.hidden = false;
+      const unidBadge = card.querySelector('.item-summary-main > .tag.attune-tag');
+      if(unidBadge) unidBadge.remove();
     }
   });
   function stripHtml(html){
@@ -953,6 +980,42 @@
       hpMax = total || null;
     }
     const hpMaxLabel = (attrs.hp && attrs.hp.max == null && hpMax) ? hpMax + ' (est.)' : hpMax;
+    const hpTemp = attrs.hp && attrs.hp.temp;
+    const hpLabel = `${hp.value!=null?hp.value:'—'}${hpMaxLabel!=null?(' / '+hpMaxLabel):''}${hpTemp?(' <span class="temp-hp">+'+esc(hpTemp)+' temp</span>'):''}`;
+
+    const exhaustion = attrs.exhaustion || 0;
+    const deathData = attrs.death || {};
+    const deathSuccess = deathData.success || 0;
+    const deathFailure = deathData.failure || 0;
+    const showDeathSaves = deathSuccess > 0 || deathFailure > 0;
+
+    const xpValue = details.xp && details.xp.value;
+
+    const RESOURCE_RECHARGE = (r)=> r.sr && r.lr ? 'Short or Long Rest' : r.sr ? 'Short Rest' : r.lr ? 'Long Rest' : '';
+    const resourceEntries = ['primary','secondary','tertiary']
+      .map(k => sys.resources && sys.resources[k])
+      .filter(r => r && r.label);
+    const resourceLines = resourceEntries.map(r=>{
+      const recharge = RESOURCE_RECHARGE(r);
+      return `<div class="kv"><b>${esc(r.label)}:</b> ${r.value||0}/${r.max||0}${recharge?` <span class="feat-req">(${esc(recharge)})</span>`:''}</div>`;
+    }).join('');
+
+    const personalFields = [
+      ['Personality Trait', details.trait],
+      ['Ideal', details.ideal],
+      ['Bond', details.bond],
+      ['Flaw', details.flaw]
+    ].filter(([,v]) => v && String(v).trim());
+    const physicalStats = [
+      ['Age', details.age], ['Height', details.height], ['Weight', details.weight],
+      ['Eyes', details.eyes], ['Hair', details.hair], ['Skin', details.skin], ['Faith', details.faith]
+    ].filter(([,v]) => v && String(v).trim());
+    const personalDetailsHtml = (personalFields.length || details.appearance || physicalStats.length) ? `<div class="section">
+      <h2>Personal Details</h2>
+      ${personalFields.map(([label, val]) => `<div class="kv"><b>${label}:</b> ${enrichText(stripHtml(String(val)), enrichCtx)}</div>`).join('')}
+      ${physicalStats.length ? `<div class="kv">${physicalStats.map(([label,val])=>`<b>${label}:</b> ${esc(val)}`).join(' &nbsp;&nbsp; ')}</div>` : ''}
+      ${details.appearance ? `<div class="bio-text" style="margin-top:10px;">${enrichText(stripHtml(String(details.appearance)), enrichCtx)}</div>` : ''}
+    </div>` : '';
 
     const initAbilityKey = (attrs.init && attrs.init.ability) || 'dex';
     const initAbilityMod = mod(abilities[initAbilityKey] ? abilities[initAbilityKey].value : 10);
@@ -992,6 +1055,37 @@
       const cls = profMult >= 2 ? 'expert' : (profMult >= 1 ? 'prof' : '');
       return `<div class="skill-row ${cls}" data-roll-mod="${total}" data-roll-label="${SKILL_NAMES[k][0]} Check">
         <span class="name">${SKILL_NAMES[k][0]} <small style="color:var(--muted)">(${abilKey})</small></span>
+        <span class="mod">${fmtMod(total)}</span>
+      </div>`;
+    }).join('');
+
+    // ---- Tool Proficiencies ----
+    const TOOL_LABELS_EARLY = {
+      alchemist:"Alchemist's Supplies", bagpipes:'Bagpipes', brewer:"Brewer's Supplies",
+      calligrapher:"Calligrapher's Supplies", card:'Playing Card Set', carpenter:"Carpenter's Tools",
+      cartographer:"Cartographer's Tools", chess:'Dragonchess Set', cobbler:"Cobbler's Tools",
+      cook:"Cook's Utensils", dice:'Dice Set', disg:'Disguise Kit', drum:'Drum', dulcimer:'Dulcimer',
+      flute:'Flute', forg:'Forgery Kit', glassblower:"Glassblower's Tools", herb:'Herbalism Kit',
+      horn:'Horn', jeweler:"Jeweler's Tools", leatherworker:"Leatherworker's Tools", lute:'Lute',
+      lyre:'Lyre', mason:"Mason's Tools", navg:"Navigator's Tools", painter:"Painter's Supplies",
+      panflute:'Pan Flute', pois:"Poisoner's Kit", potter:"Potter's Tools", shawm:'Shawm',
+      smith:"Smith's Tools", thief:"Thieves' Tools", tinker:"Tinker's Tools", viol:'Viol',
+      weaver:"Weaver's Tools", woodcarver:"Woodcarver's Tools"
+    };
+    const toolEntriesSorted = Object.entries(sys.tools || {}).sort((a,b)=>{
+      const la = TOOL_LABELS_EARLY[a[0]] || capitalize(a[0]);
+      const lb = TOOL_LABELS_EARLY[b[0]] || capitalize(b[0]);
+      return la.localeCompare(lb);
+    });
+    const toolsHtml = toolEntriesSorted.map(([key, t])=>{
+      const label = TOOL_LABELS_EARLY[key] || capitalize(key);
+      const abilKey = (t && t.ability) || 'dex';
+      const abilMod = mod(abilities[abilKey] ? abilities[abilKey].value : 10);
+      const profMult = (t && t.value) || 0;
+      const total = abilMod + Math.floor(prof * profMult);
+      const cls = profMult >= 2 ? 'expert' : (profMult >= 1 ? 'prof' : '');
+      return `<div class="skill-row ${cls}" data-roll-mod="${total}" data-roll-label="${esc(label)} Check">
+        <span class="name">${esc(label)} <small style="color:var(--muted)">(${abilKey})</small></span>
         <span class="mod">${fmtMod(total)}</span>
       </div>`;
     }).join('');
@@ -1053,7 +1147,38 @@
         const desc = sysd.description && sysd.description.value;
         const extra = extraFn ? extraFn(i) : '';
         const isAttuned = !!(sysd.attunement && sysd.attuned);
-        return `<details class="feat item-card" data-attuned="${isAttuned?1:0}">
+        const isIdentified = sysd.identified !== false;
+
+        if(!isIdentified){
+          const fallbackName = (sysd.unidentified && sysd.unidentified.name) || 'Unidentified Item';
+          const fallbackDesc = sysd.unidentified && sysd.unidentified.description;
+          const realName = i.name;
+          return `<details class="feat item-card unidentified-item" data-attuned="${isAttuned?1:0}" data-identified="0" data-real-name="${esc(realName)}">
+            <summary>
+              <span class="item-summary-main">
+                <img class="icon" src="${esc(i.img||'')}" onerror="this.style.display='none'">
+                <span class="item-name-display">${esc(fallbackName)}</span>
+                <span class="tag attune-tag">Unidentified</span>
+              </span>
+              <span class="item-summary-meta">
+                ${q!=null?`<span>Qty ${q}</span>`:''}
+                ${w!=null?`<span>${w} lb</span>`:''}
+              </span>
+            </summary>
+            <div class="feat-body">
+              <div class="unidentified-body">
+                <p class="empty-note">${fallbackDesc ? enrichText(stripHtml(fallbackDesc), enrichCtx) : 'This item has not been identified yet.'}</p>
+                <button type="button" class="identify-btn">Identify Item</button>
+              </div>
+              <div class="identified-reveal" hidden>
+                <div class="reveal-badges">${rarityBadge(sysd)}${attunementBadge(sysd)}${price?`<span class="tag">${esc(price)}</span>`:''}</div>
+                <div class="reveal-desc">${enrichText(stripHtml(desc), enrichCtx) || '<p class="empty-note">No description.</p>'}</div>
+              </div>
+            </div>
+          </details>`;
+        }
+
+        return `<details class="feat item-card" data-attuned="${isAttuned?1:0}" data-identified="1">
           <summary>
             <span class="item-summary-main">
               <img class="icon" src="${esc(i.img||'')}" onerror="this.style.display='none'">${esc(i.name)}
@@ -1408,16 +1533,19 @@
             <span class="tag">Prof. Bonus ${fmtMod(prof)}</span>
             ${traits.size ? `<span class="tag">${esc(capitalize(traits.size))}</span>`:''}
             ${details.alignment ? `<span class="tag">${esc(details.alignment)}</span>`:''}
+            ${xpValue!=null ? `<span class="tag">XP ${esc(Number(xpValue).toLocaleString())}</span>`:''}
           </div>
         </div>
       </div>
 
       <div class="stat-row">
         <div class="stat-box"><div class="val">${ac}</div><div class="lbl">Armor Class</div></div>
-        <div class="stat-box"><div class="val">${hp.value!=null?hp.value:'—'}${hpMaxLabel!=null?(' / '+hpMaxLabel):''}</div><div class="lbl">Hit Points</div></div>
+        <div class="stat-box"><div class="val">${hpLabel}</div><div class="lbl">Hit Points</div></div>
         <div class="stat-box roll-target" data-roll-mod="${initAbilityMod}" data-roll-extra="${esc(initBonusResolved)}" data-roll-label="Initiative"><div class="val">${fmtMod(init)}</div><div class="lbl">Initiative</div></div>
         <div class="stat-box"><div class="val">${speed}</div><div class="lbl">Speed</div></div>
         <div class="stat-box"><div class="val">${attrs.inspiration?'Yes':'No'}</div><div class="lbl">Inspiration</div></div>
+        ${exhaustion>0 ? `<div class="stat-box"><div class="val">${exhaustion}</div><div class="lbl">Exhaustion</div></div>` : ''}
+        ${showDeathSaves ? `<div class="stat-box"><div class="val">${deathSuccess}✓ / ${deathFailure}✗</div><div class="lbl">Death Saves</div></div>` : ''}
       </div>
 
       <div class="tabbar" role="tablist">
@@ -1440,8 +1568,13 @@
           <div class="skill-grid">${skillsHtml}</div>
         </div>
 
+        ${toolEntriesSorted.length ? `<div class="section">
+          <h2>Tool Proficiencies</h2>
+          <div class="skill-grid">${toolsHtml}</div>
+        </div>` : ''}
+
         <div class="section">
-          <h2>Traits &amp; Senses</h2>
+          <h2>Traits, Senses &amp; Resources</h2>
           ${traitKV('Languages', langs, langCustom)}
           ${senseList.length? traitKV('Senses', senseList): ''}
           ${traitKV('Resistances', resist)}
@@ -1451,7 +1584,8 @@
           ${traitKV('Weapon Proficiencies', weaponProfList, weaponProfCustom)}
           ${weaponMastery.length ? traitKV('Weapon Mastery', weaponMastery) : ''}
           ${traitKV('Armor Proficiencies', armorProfList, armorProfCustom)}
-          ${(!langs.length && !senseList.length && !resist.length && !immune.length && !vuln.length && !condImmune.length && !weaponProfList.length && !armorProfList.length) ? '<div class="empty-note">No notable traits recorded.</div>' : ''}
+          ${resourceLines}
+          ${(!langs.length && !senseList.length && !resist.length && !immune.length && !vuln.length && !condImmune.length && !weaponProfList.length && !armorProfList.length && !resourceEntries.length) ? '<div class="empty-note">No notable traits recorded.</div>' : ''}
         </div>
       </div>
 
@@ -1489,6 +1623,7 @@
       </div>
 
       <div class="tabpanel" id="tab5">
+        ${personalDetailsHtml}
         ${bio ? `<div class="section"><h2>Biography</h2><div class="bio-text">${enrichText(stripHtml(bio), enrichCtx)}</div></div>` : '<div class="section"><h2>Biography</h2><div class="empty-note">No biography recorded.</div></div>'}
       </div>
 
